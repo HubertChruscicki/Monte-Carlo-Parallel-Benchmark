@@ -6,6 +6,7 @@ import argparse
 import csv
 import os
 import platform
+import shutil
 import statistics
 import subprocess
 import sys
@@ -18,6 +19,10 @@ import matplotlib.pyplot as plt
 
 
 EXECUTABLE_PATH = "./src/mc_app"
+MPI_EXECUTABLE_PATH = "./src/mc_mpi"
+# --use-hwthread-cpus: Open MPI liczy wątki logiczne jako sloty, więc -np może sięgać
+# liczby wątków logicznych (bez tego domyślnie tylko liczba rdzeni fizycznych).
+MPIRUN_FLAGS = ["--use-hwthread-cpus"]
 FUNCTION_NAMES = ["sin", "poly"]
 EXACT_VALUES = {"sin": 2.0, "poly": 10.0}
 FUNCTION_LABELS = {"sin": "sin(x) na [0, π]", "poly": "3(x−1)²+4 na [0, 2]"}
@@ -47,6 +52,29 @@ def default_thread_counts():
     return sorted(counts)
 
 
+def physical_core_count():
+    _, cores = read_cpu_info()
+    try:
+        return int(cores)
+    except ValueError:
+        return None
+
+
+def default_mpi_procs():
+    # Potęgi dwójki do liczby wątków logicznych, plus liczba rdzeni fizycznych i liczba wątków
+    # logicznych (np. 1, 2, 4, 8, 12, 16, 24). Bez oversubscription: MPI nie ma sensu ponad sloty.
+    counts = set()
+    power_of_two = 1
+    while power_of_two <= CPU_COUNT:
+        counts.add(power_of_two)
+        power_of_two *= 2
+    physical = physical_core_count()
+    if physical and physical <= CPU_COUNT:
+        counts.add(physical)
+    counts.add(CPU_COUNT)
+    return sorted(counts)
+
+
 # Wartości poniżej ustawia configure() na podstawie opcji wiersza poleceń (patrz --help).
 SAMPLE_COUNTS = DEFAULT_SAMPLE_COUNTS
 LARGEST_N = max(SAMPLE_COUNTS)
@@ -57,6 +85,8 @@ SPEEDUP_THREADS = []
 COST_THREADS = []
 RUN_ENV = dict(os.environ)
 OMP_WAIT_POLICY = None
+MPI_ENABLED = True
+MPI_PROCS = []
 
 DATA_DIR = "data"
 PLOTS_DIR = "plots"
@@ -66,6 +96,8 @@ COST_CSV = ""
 TIME_TO_EPS_CSV = ""
 REFERENCE_CSV = ""
 SYSTEM_INFO_TXT = ""
+MPI_RAW_CSV = ""
+MPI_SUMMARY_CSV = ""
 
 
 def parse_int_list(text, name):
@@ -91,6 +123,7 @@ def configure(args):
     global SAMPLE_COUNTS, LARGEST_N, LARGEST_N_LABEL, SEEDS, THREAD_COUNTS, SPEEDUP_THREADS
     global COST_THREADS, DATA_DIR, PLOTS_DIR, RAW_RESULTS_CSV, SUMMARY_CSV, COST_CSV
     global TIME_TO_EPS_CSV, REFERENCE_CSV, SYSTEM_INFO_TXT, RUN_ENV, OMP_WAIT_POLICY
+    global MPI_ENABLED, MPI_PROCS, MPI_RAW_CSV, MPI_SUMMARY_CSV
 
     if args.threads:
         THREAD_COUNTS = parse_int_list(args.threads, "threads")
@@ -123,6 +156,17 @@ def configure(args):
     TIME_TO_EPS_CSV = os.path.join(DATA_DIR, "time_to_eps.csv")
     REFERENCE_CSV = os.path.join(DATA_DIR, "reference_check.csv")
     SYSTEM_INFO_TXT = os.path.join(DATA_DIR, "system_info.txt")
+    MPI_RAW_CSV = os.path.join(DATA_DIR, "mpi_raw_results.csv")
+    MPI_SUMMARY_CSV = os.path.join(DATA_DIR, "mpi_summary.csv")
+
+    MPI_ENABLED = not args.skip_mpi
+    MPI_PROCS = parse_int_list(args.mpi_procs, "mpi-procs") if args.mpi_procs \
+        else default_mpi_procs()
+    if 1 not in MPI_PROCS:
+        raise SystemExit("Błąd: siatka procesów MPI musi zawierać 1 (punkt odniesienia dla S(p))")
+    if max(MPI_PROCS) > CPU_COUNT:
+        raise SystemExit(f"Błąd: liczba procesów MPI nie może przekraczać liczby wątków "
+                         f"logicznych ({CPU_COUNT})")
 
     OMP_WAIT_POLICY = args.omp_wait_policy
     RUN_ENV = dict(os.environ)
@@ -153,6 +197,11 @@ def parse_arguments():
                         help="ustawia OMP_WAIT_POLICY dla uruchomień mc_app; 'passive' usuwa "
                              "zapaść czasu przy p = liczbie wątków logicznych "
                              "(domyślnie: ustawienie systemu)")
+    parser.add_argument("--mpi-procs", help="siatka liczby procesów MPI, np. 1,2,4,8,12; "
+                        "musi zawierać 1 (domyślnie: potęgi dwójki do liczby wątków logicznych "
+                        "plus liczba rdzeni fizycznych i wątków logicznych)")
+    parser.add_argument("--skip-mpi", action="store_true",
+                        help="pomiń wersję MPI (np. na komputerze bez Open MPI)")
     return parser.parse_args()
 
 RAW_FIELDS = ["func", "method", "timing", "samples", "layers", "batch", "threads", "seed",
@@ -168,6 +217,8 @@ COST_FIELDS = ["func", "method", "samples", "layers", "batch", "threads",
                "share_rng", "share_func", "share_agg"]
 TIME_TO_EPS_FIELDS = ["func", "method", "eps", "reached", "samples", "threads",
                       "median_time_core_sec", "median_error"]
+MPI_RAW_FIELDS = ["processes" if f == "threads" else f for f in RAW_FIELDS]
+MPI_SUMMARY_FIELDS = ["processes" if f == "threads" else f for f in SUMMARY_FIELDS]
 REFERENCE_FIELDS = ["check", "func", "method", "samples", "threads", "batch",
                     "value_reference", "value_tested", "abs_diff", "passed"]
 
@@ -219,6 +270,35 @@ def run_one(func, method, samples, threads, seed, timing="full", batch=BATCH_SIZ
     return row
 
 
+def build_mpi_arguments(func, method, samples, procs, seed, timing, batch):
+    command = ["mpirun"] + MPIRUN_FLAGS + ["-np", str(procs), MPI_EXECUTABLE_PATH,
+               "--func", func, "--method", method, "--samples", str(samples),
+               "--seed", str(seed), "--batch", str(batch), "--timing", timing]
+    if method == "stratified":
+        command += ["--layers", str(LAYER_COUNT)]
+    return command
+
+
+def run_mpi_one(func, method, samples, procs, seed, timing="full", batch=BATCH_SIZE):
+    command = build_mpi_arguments(func, method, samples, procs, seed, timing, batch)
+    start = time.perf_counter()
+    completed = subprocess.run(command, capture_output=True, text=True, env=RUN_ENV)
+    wall_time = time.perf_counter() - start
+    if completed.returncode != 0:
+        raise RuntimeError(f"Błąd dla {' '.join(command)}: {completed.stderr.strip()}")
+    # Wynik to ostatnia niepusta linia stdout (mpirun może dopisać własne komunikaty)
+    lines = [line for line in completed.stdout.splitlines() if line.strip()]
+    row = parse_output(lines[-1])
+    row.update({
+        "func": func, "method": method, "timing": timing, "samples": samples,
+        "layers": LAYER_COUNT if method == "stratified" else 0, "batch": batch,
+        "processes": procs, "seed": seed, "oversubscribed": 0,
+        "time_wall_sec": wall_time,
+        "samples_per_sec": samples / max(row["time_core_sec"], 1e-12),
+    })
+    return row
+
+
 def warm_up(func, method, samples, threads, timing):
     # Rozgrzewka: jedno uruchomienie bez zapisu do CSV
     run_one(func, method, samples, threads, seed=0, timing=timing)
@@ -264,12 +344,67 @@ def check_reference():
                      "value_tested": "", "abs_diff": "",
                      "passed": int(completed.returncode == expected_code)})
 
+    if MPI_ENABLED:
+        rows += check_mpi_reference()
+
     write_csv(REFERENCE_CSV, REFERENCE_FIELDS, rows)
     failed = [row for row in rows if not row["passed"]]
     if failed:
         raise RuntimeError(f"Sprawdzenie poprawności nie przeszło: {len(failed)} przypadków, "
                            f"zobacz {REFERENCE_CSV}")
     print(f"Sprawdzenie poprawności: {len(rows)} przypadków, wszystkie przeszły.")
+
+
+def check_mpi_reference():
+    # MPI vs referencja sekwencyjna. Procesy sumują partie w innej kolejności niż seq,
+    # więc wynik może różnić się o zaokrąglenia (rzędu 1e-15); tolerancja jak dla OpenMP.
+    rows = []
+    max_procs = max(MPI_PROCS)
+    variants = [(f"mpi, np={procs}", procs, BATCH_SIZE) for procs in sorted({1, 2, 3, max_procs})]
+    variants += [(f"mpi, np={max_procs}, partia=1000", max_procs, 1000),
+                 (f"mpi, np={max_procs}, partia > N", max_procs, 10**9)]
+    for func, method in product(FUNCTION_NAMES, METHOD_NAMES):
+        for samples, seed in product([10_000, 1_000_000], [1, 2]):
+            reference = run_one(func, method, samples, 1, seed, impl="seq")
+            for name, procs, batch in variants:
+                tested = run_mpi_one(func, method, samples, procs, seed, batch=batch)
+                diff = abs(tested["estimate"] - reference["estimate"])
+                limit = TOLERANCE * max(1.0, abs(reference["estimate"]))
+                rows.append({"check": f"seq vs {name}, seed={seed}", "func": func,
+                             "method": method, "samples": samples, "threads": procs,
+                             "batch": batch,
+                             "value_reference": reference["estimate"],
+                             "value_tested": tested["estimate"],
+                             "abs_diff": diff, "passed": int(diff <= limit)})
+
+    edge_cases = [
+        ("mpi: --impl seq niedostępne", ["--func", "sin", "--samples", "100", "--impl", "seq"]),
+        ("mpi: nieznana funkcja", ["--func", "xyz", "--samples", "100"]),
+        ("mpi: N niepodzielne przez K", ["--func", "sin", "--method", "stratified",
+                                         "--samples", "10001", "--layers", "10"]),
+    ]
+    for name, arguments in edge_cases:
+        command = ["mpirun"] + MPIRUN_FLAGS + ["-np", "2", MPI_EXECUTABLE_PATH] + arguments
+        completed = subprocess.run(command, capture_output=True, text=True, env=RUN_ENV)
+        rows.append({"check": f"przypadek brzegowy: {name}", "func": "", "method": "",
+                     "samples": "", "threads": 2, "batch": "", "value_reference": "",
+                     "value_tested": "", "abs_diff": "",
+                     "passed": int(completed.returncode != 0)})
+    return rows
+
+
+def collect_mpi_runs():
+    rows = []
+    total = len(FUNCTION_NAMES) * len(METHOD_NAMES) * len(SAMPLE_COUNTS) * len(MPI_PROCS)
+    done = 0
+    for func, method, samples, procs in product(FUNCTION_NAMES, METHOD_NAMES,
+                                                SAMPLE_COUNTS, MPI_PROCS):
+        run_mpi_one(func, method, samples, procs, seed=0)  # rozgrzewka, bez zapisu
+        for seed in SEEDS:
+            rows.append(run_mpi_one(func, method, samples, procs, seed))
+        done += 1
+        print(f"[MPI {done}/{total}] {func} {method} N={samples} np={procs}")
+    return rows
 
 
 def collect_main_runs():
@@ -296,10 +431,10 @@ def collect_rng_runs():
     return rows
 
 
-def summarize(rows):
+def summarize(rows, worker_field="threads"):
     groups = {}
     for row in rows:
-        key = (row["func"], row["method"], row["samples"], row["threads"])
+        key = (row["func"], row["method"], row["samples"], row[worker_field])
         groups.setdefault(key, []).append(row)
 
     summary = []
@@ -311,7 +446,7 @@ def summarize(rows):
         error_q25, error_q75 = quartiles(errors)
         summary.append({
             "func": func, "method": method, "samples": samples,
-            "layers": group[0]["layers"], "batch": group[0]["batch"], "threads": threads,
+            "layers": group[0]["layers"], "batch": group[0]["batch"], worker_field: threads,
             "oversubscribed": int(threads > CPU_COUNT), "runs": len(group),
             "median_time_core_sec": statistics.median(times),
             "q25_time_core_sec": time_q25, "q75_time_core_sec": time_q75,
@@ -385,6 +520,16 @@ def read_cpu_info():
     return model, cores
 
 
+def mpi_version():
+    try:
+        completed = subprocess.run(["mpirun", "--version"], capture_output=True, text=True)
+    except OSError:
+        return "nieznana"
+    # Zależnie od wersji Open MPI wersja trafia na stdout albo stderr
+    lines = [line for line in (completed.stdout + completed.stderr).splitlines() if line.strip()]
+    return lines[0] if lines else "nieznana"
+
+
 def write_system_info():
     model, physical_cores = read_cpu_info()
     compiler = subprocess.run(["gcc", "--version"], capture_output=True, text=True).stdout
@@ -404,6 +549,9 @@ def write_system_info():
         f"Siatka N: {SAMPLE_COUNTS}",
         f"Siatka p: {THREAD_COUNTS}",
         f"OMP_WAIT_POLICY: {OMP_WAIT_POLICY or 'domyślne (nie ustawiono)'}",
+        f"MPI: {mpi_version() if MPI_ENABLED else 'pominięte (--skip-mpi)'}",
+        f"Siatka procesów MPI: {MPI_PROCS if MPI_ENABLED else '-'} "
+        f"(mpirun {' '.join(MPIRUN_FLAGS)}, 1 wątek na proces, MPI lokalne: 1 komputer)",
     ]
     with open(SYSTEM_INFO_TXT, "w", encoding="utf-8") as info_file:
         info_file.write("\n".join(lines) + "\n")
@@ -421,52 +569,59 @@ def save_figure(figure, name):
     plt.close(figure)
 
 
-def plot_speedup(index, func):
-    figure, axis = plt.subplots(figsize=(7, 5))
-    for method in METHOD_NAMES:
-        base = index[(func, method, LARGEST_N, 1)]["median_time_core_sec"]
-        medians, lows, highs = [], [], []
-        for threads in SPEEDUP_THREADS:
-            row = index[(func, method, LARGEST_N, threads)]
-            speedup = base / row["median_time_core_sec"]
-            medians.append(speedup)
-            lows.append(speedup - base / row["q75_time_core_sec"])
-            highs.append(base / row["q25_time_core_sec"] - speedup)
-        axis.errorbar(SPEEDUP_THREADS, medians, yerr=[lows, highs], fmt="o-", capsize=3,
-                      label=f"{METHOD_LABELS[method]}: S(p) = T(1) / T(p)")
-    axis.plot(SPEEDUP_THREADS, SPEEDUP_THREADS, "--", color="gray",
-              label="idealnie: S(p) = p")
-    axis.set_xticks(SPEEDUP_THREADS)
-    axis.set_xlabel("liczba wątków p")
-    axis.set_ylabel("przyspieszenie")
-    axis.set_title(f"Przyspieszenie: {FUNCTION_LABELS[func]}, N = {LARGEST_N_LABEL}")
-    axis.grid(True, alpha=0.3)
-    axis.legend(loc="upper left")
-    save_figure(figure, f"speedup_{func}.png")
+def scaling_series(index, func, method, workers, divide_by_p):
+    # Mediana S(p) (albo E(p) = S(p)/p) i słupki Q1-Q3 względem T(1) tej samej metody
+    # i tej samej implementacji, dla największego N z siatki
+    base = index[(func, method, LARGEST_N, 1)]["median_time_core_sec"]
+    medians, lows, highs = [], [], []
+    for p in workers:
+        row = index[(func, method, LARGEST_N, p)]
+        scale = p if divide_by_p else 1
+        value = base / row["median_time_core_sec"] / scale
+        medians.append(value)
+        lows.append(value - base / row["q75_time_core_sec"] / scale)
+        highs.append(base / row["q25_time_core_sec"] / scale - value)
+    return medians, lows, highs
 
 
-def plot_efficiency(index, func):
-    figure, axis = plt.subplots(figsize=(7, 5))
-    for method in METHOD_NAMES:
-        base = index[(func, method, LARGEST_N, 1)]["median_time_core_sec"]
-        medians, lows, highs = [], [], []
-        for threads in SPEEDUP_THREADS:
-            row = index[(func, method, LARGEST_N, threads)]
-            efficiency = base / row["median_time_core_sec"] / threads
-            medians.append(efficiency)
-            lows.append((efficiency - base / row["q75_time_core_sec"] / threads))
-            highs.append(base / row["q25_time_core_sec"] / threads - efficiency)
-        axis.errorbar(SPEEDUP_THREADS, medians, yerr=[lows, highs], fmt="o-", capsize=3,
-                      label=f"{METHOD_LABELS[method]}: E(p) = S(p) / p")
-    axis.axhline(1.0, color="gray", linestyle="--", label="idealnie: E(p) = 1")
-    axis.set_xticks(SPEEDUP_THREADS)
-    axis.set_ylim(0, 1.1)
-    axis.set_xlabel("liczba wątków p")
-    axis.set_ylabel("efektywność")
-    axis.set_title(f"Efektywność: {FUNCTION_LABELS[func]}, N = {LARGEST_N_LABEL}")
+def scaling_lines(index, mpi_index):
+    # (nazwa implementacji, indeks statystyk, siatka p, styl linii)
+    lines = [("OpenMP", index, SPEEDUP_THREADS, "o-")]
+    if mpi_index is not None:
+        lines.append(("MPI lokalne", mpi_index, MPI_PROCS, "s--"))
+    return lines
+
+
+def plot_scaling(index, mpi_index, func, efficiency):
+    figure, axis = plt.subplots(figsize=(7.5, 5.5))
+    all_workers = set()
+    for implementation, stats, workers, style in scaling_lines(index, mpi_index):
+        all_workers.update(workers)
+        for color, method in enumerate(METHOD_NAMES):
+            medians, lows, highs = scaling_series(stats, func, method, workers, efficiency)
+            axis.errorbar(workers, medians, yerr=[lows, highs], fmt=style, color=f"C{color}",
+                          capsize=3, label=f"{implementation}, {METHOD_LABELS[method]}")
+    ticks = sorted(all_workers)
+    if efficiency:
+        axis.axhline(1.0, color="gray", linestyle=":", label="idealnie: E(p) = 1")
+        axis.set_ylim(0, 1.1)
+        axis.set_ylabel("efektywność E(p) = S(p) / p")
+        title = "Efektywność"
+    else:
+        axis.plot(ticks, ticks, ":", color="gray", label="idealnie: S(p) = p")
+        axis.set_ylabel("przyspieszenie S(p) = T(1) / T(p)")
+        title = "Przyspieszenie"
+    axis.set_xticks(ticks)
+    if mpi_index is not None:
+        axis.set_xlabel("liczba wątków OpenMP / procesów MPI (p)")
+        subtitle = "\nMPI na jednym komputerze (lokalne), nie pomiar klastra"
+    else:
+        axis.set_xlabel("liczba wątków p")
+        subtitle = ""
+    axis.set_title(f"{title}: {FUNCTION_LABELS[func]}, N = {LARGEST_N_LABEL}{subtitle}")
     axis.grid(True, alpha=0.3)
-    axis.legend(loc="upper right")
-    save_figure(figure, f"efficiency_{func}.png")
+    axis.legend(loc="lower right" if efficiency else "upper left", fontsize=9)
+    save_figure(figure, f"{'efficiency' if efficiency else 'speedup'}_{func}.png")
 
 
 def plot_time_to_eps(eps_rows, func):
@@ -557,11 +712,25 @@ def write_readme():
     thread_list = ", ".join(str(p) for p in THREAD_COUNTS)
     batch_text = format(BATCH_SIZE, ",").replace(",", " ")
     seed_count = len(SEEDS)
+    if MPI_ENABLED:
+        mpi_list = ", ".join(str(p) for p in MPI_PROCS)
+        mpi_data_text = ("Dane MPI: `data/mpi_raw_results.csv` i `data/mpi_summary.csv` "
+                         "(kolumna `processes` to liczba procesów MPI).\n")
+        mpi_param_text = (f"- Procesy MPI: {mpi_list}. Jeden wątek na proces, uruchomienie "
+                          f"`mpirun {' '.join(MPIRUN_FLAGS)} -np p`. Wszystkie procesy działają "
+                          "na jednym komputerze, więc jest to MPI lokalne, a nie pomiar "
+                          "skalowalności klastra.\n"
+                          "- W MPI czas rdzenia to najdłuższe obliczenia lokalne spośród "
+                          "procesów, a czas agregacji to `MPI_Reduce` i scalanie. Czas pełny MPI "
+                          "zawiera też start `mpirun`.\n")
+    else:
+        mpi_data_text = ""
+        mpi_param_text = ""
     text = f"""# Wykresy: jak je czytać
 
 Wszystkie wykresy i tabele generuje `scripts/run_experiments.py` z plików w `data/`.
 Konfiguracja sprzętu: `data/system_info.txt`.
-
+{mpi_data_text}
 ## Parametry eksperymentu
 
 - Funkcje: sin(x) na [0, π] (wynik dokładny 2), 3(x-1)²+4 na [0, 2] (wynik dokładny 10).
@@ -570,18 +739,18 @@ Konfiguracja sprzętu: `data/system_info.txt`.
 - Liczba wątków p: {thread_list}. Wątków logicznych jest {CPU_COUNT}; wartości powyżej są oversubscription i nie są na wykresach przyspieszenia.
 - Rozmiar partii: {batch_text} próbek. Partie są rozdzielane między wątki, więc przy N mniejszym niż p × rozmiar partii nie wszystkie wątki mają pracę. Dane dla małych N i dużych p nie pokazują wtedy prawdziwego skalowania; wykresy przyspieszenia używają największego N z siatki (N = {LARGEST_N_LABEL}).
 - Ziarna: {seed_count} na konfigurację. Przed każdą konfiguracją jedno uruchomienie rozgrzewkowe, którego wynik nie trafia do danych.
-- Czas rdzenia: pętla próbkowania w C (losowanie, f(x), sumy partii). Czas pełny: całe uruchomienie programu mierzone w Pythonie.
-- Punkt na wykresie to mediana z {seed_count} ziaren. Słupki błędów to rozstęp międzykwartylowy: od kwartyla 1 (Q1) do kwartyla 3 (Q3).
+- Czas rdzenia: pętla próbkowania w C (losowanie, f(x), sumy partii). Pula wątków OpenMP jest tworzona przed startem pomiaru (pusta sekcja równoległa), więc czas rdzenia nie zawiera tworzenia wątków. Czas pełny: całe uruchomienie programu mierzone w Pythonie.
+{mpi_param_text}- Punkt na wykresie to mediana z {seed_count} ziaren. Słupki błędów to rozstęp międzykwartylowy: od kwartyla 1 (Q1) do kwartyla 3 (Q3).
 
 ## Wykresy
 
 ### `speedup_<funkcja>.png`: przyspieszenie
 
-- Pytanie: ile razy szybciej działa program przy p wątkach niż przy jednym.
-- Oś pozioma: liczba wątków p (skala liniowa).
+- Pytanie: ile razy szybciej działa program przy p wątkach (OpenMP) albo p procesach (MPI) niż przy jednym.
+- Oś pozioma: liczba wątków albo procesów p (skala liniowa).
 - Oś pionowa: przyspieszenie S(p) = T(1) / T(p), skala liniowa. T to mediana czasu rdzenia dla N = {LARGEST_N_LABEL}.
-- Linie: jedna dla każdej metody. Każda liczona względem własnego T(1), czyli czasu tej samej metody przy p = 1.
-- Linia przerywana: wynik idealny S(p) = p. Jest to jedyna linia pomocnicza.
+- Linie: OpenMP (linia ciągła, kółka) i MPI (linia przerywana, kwadraty), osobno dla każdej metody; kolor oznacza metodę. Każda linia liczona względem własnego T(1), czyli czasu tej samej metody i tej samej implementacji przy p = 1.
+- Linia kropkowana: wynik idealny S(p) = p.
 - Słupki: zakres Q1-Q3 czasu przeliczony na S.
 - Jak czytać: im bliżej linii przerywanej, tym lepsze skalowanie. Płaski przebieg oznacza, że kolejne wątki nie dają zysku.
 
@@ -589,7 +758,8 @@ Konfiguracja sprzętu: `data/system_info.txt`.
 
 - Pytanie: jaka część idealnego przyspieszenia jest wykorzystywana.
 - Oś pozioma: liczba wątków p. Oś pionowa: efektywność E(p) = S(p) / p, od 0 do 1.
-- Linia przerywana: E(p) = 1, czyli wykorzystanie idealne.
+- Linie jak na wykresie przyspieszenia. Linia kropkowana: E(p) = 1, czyli wykorzystanie idealne.
+- Uwaga: powyżej liczby rdzeni fizycznych wątki/procesy dzielą rdzenie (SMT), więc spadek E(p) jest tam oczekiwany.
 - Jak czytać: spadek krzywej oznacza narzut, np. synchronizację, dzielenie rdzeni fizycznych przez wątki logiczne albo koszt przydziału pracy.
 
 ### `time_to_eps_<funkcja>.png`: czas do zadanej dokładności
@@ -634,15 +804,26 @@ Konfiguracja sprzętu: `data/system_info.txt`.
 
 
 def main():
+    if os.name == "nt":
+        raise SystemExit("Ten skrypt trzeba uruchomić w Ubuntu (WSL), nie w PowerShellu/Windows: "
+                         "potrzebuje make, gcc i mpirun. Otwórz terminal Ubuntu i wpisz:\n"
+                         "  cd /mnt/c/Users/Komputer/Desktop/sem9/prir/Monte-Carlo-Parallel-Benchmark\n"
+                         "  python3 scripts/run_experiments.py ...")
     configure(parse_arguments())
     print(f"Konfiguracja: p={THREAD_COUNTS}, N={SAMPLE_COUNTS}, ziarna={len(SEEDS)}, "
           f"dane -> {DATA_DIR}/, wykresy -> {PLOTS_DIR}/, "
-          f"OMP_WAIT_POLICY={OMP_WAIT_POLICY or 'domyślne'}")
+          f"OMP_WAIT_POLICY={OMP_WAIT_POLICY or 'domyślne'}, "
+          f"MPI: {MPI_PROCS if MPI_ENABLED else 'pominięte'}")
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(PLOTS_DIR, exist_ok=True)
 
     subprocess.run(["make", "clean"], check=True)
     subprocess.run(["make"], check=True)
+    if MPI_ENABLED:
+        if not shutil.which("mpicc") or not shutil.which("mpirun"):
+            raise SystemExit("Brak Open MPI (mpicc/mpirun). Zainstaluj: sudo apt install "
+                             "openmpi-bin libopenmpi-dev, albo uruchom skrypt z --skip-mpi")
+        subprocess.run(["make", "mpi"], check=True)
     write_system_info()
     check_reference()
 
@@ -655,6 +836,15 @@ def main():
     index = {(row["func"], row["method"], row["samples"], row["threads"]): row
              for row in summary}
 
+    mpi_rows, mpi_index = [], None
+    if MPI_ENABLED:
+        mpi_rows = collect_mpi_runs()
+        write_csv(MPI_RAW_CSV, MPI_RAW_FIELDS, mpi_rows)
+        mpi_summary = summarize(mpi_rows, worker_field="processes")
+        write_csv(MPI_SUMMARY_CSV, MPI_SUMMARY_FIELDS, mpi_summary)
+        mpi_index = {(row["func"], row["method"], row["samples"], row["processes"]): row
+                     for row in mpi_summary}
+
     cost_rows = build_cost_breakdown(index, rng_rows)
     write_csv(COST_CSV, COST_FIELDS, cost_rows)
     eps_rows = build_time_to_eps(index)
@@ -662,8 +852,8 @@ def main():
 
     remove_old_plots()
     for func in FUNCTION_NAMES:
-        plot_speedup(index, func)
-        plot_efficiency(index, func)
+        plot_scaling(index, mpi_index, func, efficiency=False)
+        plot_scaling(index, mpi_index, func, efficiency=True)
         plot_time_to_eps(eps_rows, func)
         plot_error_vs_n(index, func)
         plot_ci_coverage(index, func)
@@ -672,6 +862,8 @@ def main():
 
     print(f"Zapisano {len(main_rows)} przebiegów głównych i {len(rng_rows)} przebiegów RNG "
           f"do {RAW_RESULTS_CSV}, statystyki do {SUMMARY_CSV}, wykresy do {PLOTS_DIR}/.")
+    if MPI_ENABLED:
+        print(f"MPI: {len(mpi_rows)} przebiegów do {MPI_RAW_CSV}, statystyki do {MPI_SUMMARY_CSV}.")
 
 
 if __name__ == "__main__":

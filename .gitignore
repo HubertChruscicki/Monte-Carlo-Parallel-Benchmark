@@ -1,4 +1,5 @@
 src/mc_app
+src/mc_mpi
 data_test/
 plots_test/
 __pycache__/

@@ -5,7 +5,7 @@
 #include "monte_carlo.h"
 #include "rng.h"
 
-// Losowanie próbki o indeksie j w warstwie zaczynającej się od layer_start, szerokości width.
+// Losowanie próbki o globalnym indeksie j w warstwie zaczynającej się od layer_start.
 // Tryb RNG_ONLY zwraca samo u (bez f(x)), żeby zmierzyć koszt generatora.
 static inline double sample_value(const TestFunction *tf, double layer_start, double width,
                                   uint64_t seed, long long j, TimingMode timing) {
@@ -16,77 +16,121 @@ static inline double sample_value(const TestFunction *tf, double layer_start, do
     return tf->function(layer_start + u * width);
 }
 
-// Wspólny silnik dla wszystkich wariantów. Klasyczne Monte Carlo to przypadek layer_count = 1.
-// Próbki każdej warstwy dzielimy na partie po `batch` próbek. Dla każdej partii liczymy sumę
-// i sumę kwadratów wartości, a dopiero potem scalamy partie w estymatę i wariancję.
-// Równoległość OpenMP: partie rozdzielane między wątki (schedule static), każda partia liczona
-// w całości przez jeden wątek. Liczba partii ogranicza maksymalne równoległe wykorzystanie.
+BatchLayout make_layout(const TestFunction *tf, long long n, int layer_count, long long batch) {
+    BatchLayout layout;
+    layout.layer_count = layer_count;
+    layout.samples_per_layer = n / layer_count;
+    layout.batch = batch;
+    layout.batches_per_layer = (layout.samples_per_layer + batch - 1) / batch;
+    layout.total_batches = layout.batches_per_layer * layer_count;
+    layout.width = (tf->interval_end - tf->interval_start) / layer_count;
+    return layout;
+}
+
+void compute_batch(const TestFunction *tf, const BatchLayout *layout, long long b,
+                   uint64_t seed, TimingMode timing, double *sum, double *sum_sq) {
+    // Z numeru partii: warstwa, numer partii w warstwie, zakres globalnych indeksów próbek
+    long long layer = b / layout->batches_per_layer;
+    long long chunk = b % layout->batches_per_layer;
+    long long layer_end = (layer + 1) * layout->samples_per_layer;
+    long long first = layer * layout->samples_per_layer + chunk * layout->batch;
+    long long last = first + layout->batch;
+    if (last > layer_end) {
+        last = layer_end;
+    }
+    double layer_start = tf->interval_start + (double)layer * layout->width;
+    double part_sum = 0.0;
+    double part_sum_sq = 0.0;
+    for (long long j = first; j < last; j++) {
+        double value = sample_value(tf, layer_start, layout->width, seed, j, timing);
+        part_sum += value;
+        part_sum_sq += value * value;
+    }
+    *sum = part_sum;
+    *sum_sq = part_sum_sq;
+}
+
+void sum_batch_range(const TestFunction *tf, const BatchLayout *layout, long long first,
+                     long long last, uint64_t seed, TimingMode timing, double *layer_sum,
+                     double *layer_sum_sq) {
+    for (long long b = first; b < last; b++) {
+        double part_sum, part_sum_sq;
+        compute_batch(tf, layout, b, seed, timing, &part_sum, &part_sum_sq);
+        long long layer = b / layout->batches_per_layer;
+        layer_sum[layer] += part_sum;
+        layer_sum_sq[layer] += part_sum_sq;
+    }
+}
+
+void merge_layers(const BatchLayout *layout, const double *layer_sum,
+                  const double *layer_sum_sq, double *estimate, double *standard_error) {
+    // Estymata = Σ w·μ_s, wariancja = Σ w²·s_s²/n
+    double n = (double)layout->samples_per_layer;
+    double w = layout->width;
+    double total = 0.0;
+    double variance = 0.0;
+    for (int layer = 0; layer < layout->layer_count; layer++) {
+        double layer_mean = layer_sum[layer] / n;
+        double layer_variance = (layer_sum_sq[layer] - layer_sum[layer] * layer_sum[layer] / n)
+                                / (n - 1);
+        total += w * layer_mean;
+        variance += w * w * layer_variance / n;
+    }
+    *estimate = total;
+    *standard_error = sqrt(variance);
+}
+
+// Silnik OpenMP. Klasyczne Monte Carlo to przypadek layer_count = 1.
+// Partie rozdzielane między wątki (schedule static), każda partia liczona w całości przez
+// jeden wątek i zapisywana do własnej komórki tablicy, więc bez synchronizacji.
+// Potem partie sumujemy po kolei w każdej warstwie, dlatego wynik nie zależy od liczby wątków.
 static MonteCarloResult run_batched(const TestFunction *tf, long long n, int layer_count,
                                     long long batch, uint64_t seed, int thread_count,
                                     TimingMode timing, int use_openmp) {
-    long long samples_per_layer = n / layer_count;
-    double width = (tf->interval_end - tf->interval_start) / layer_count;
-    long long batches_per_layer = (samples_per_layer + batch - 1) / batch;
-    long long total_batches = batches_per_layer * layer_count;
+    BatchLayout layout = make_layout(tf, n, layer_count, batch);
 
-    double *batch_sum = malloc((size_t)total_batches * sizeof(double));
-    double *batch_sum_sq = malloc((size_t)total_batches * sizeof(double));
-    if (batch_sum == NULL || batch_sum_sq == NULL) {
+    double *batch_sum = malloc((size_t)layout.total_batches * sizeof(double));
+    double *batch_sum_sq = malloc((size_t)layout.total_batches * sizeof(double));
+    double *layer_sum = calloc((size_t)layer_count, sizeof(double));
+    double *layer_sum_sq = calloc((size_t)layer_count, sizeof(double));
+    if (!batch_sum || !batch_sum_sq || !layer_sum || !layer_sum_sq) {
         fprintf(stderr, "ERROR: brak pamięci na statystyki partii\n");
         exit(1);
     }
 
-    // Pętla próbkowania: każdy wątek dostaje część partii i liczy dla nich sumy lokalnie.
-    // Jedna sekcja równoległa dla całej pętli, bez bariery po każdej partii.
+    // Rozgrzewka: pusta sekcja równoległa tworzy pulę wątków przed startem stopera, żeby czas
+    // rdzenia nie zawierał tworzenia wątków (w MPI procesy też istnieją przed pomiarem).
+    // Kolejna sekcja równoległa używa już istniejących wątków.
+    if (use_openmp) {
+        #pragma omp parallel num_threads(thread_count)
+        {
+            (void)0;
+        }
+    }
+
+    // Pętla próbkowania: jedna sekcja równoległa dla całej pętli
     double t0 = omp_get_wtime();
     #pragma omp parallel for if(use_openmp) num_threads(thread_count) schedule(static)
-    for (long long b = 0; b < total_batches; b++) {
-        long long layer = b / batches_per_layer;
-        long long chunk = b % batches_per_layer;
-        long long layer_end = (layer + 1) * samples_per_layer;
-        long long first = layer * samples_per_layer + chunk * batch;
-        long long last = first + batch;
-        if (last > layer_end) {
-            last = layer_end;
-        }
-        double layer_start = tf->interval_start + (double)layer * width;
-        double part_sum = 0.0;
-        double part_sum_sq = 0.0;
-        for (long long j = first; j < last; j++) {
-            double value = sample_value(tf, layer_start, width, seed, j, timing);
-            part_sum += value;
-            part_sum_sq += value * value;
-        }
-        batch_sum[b] = part_sum;
-        batch_sum_sq[b] = part_sum_sq;
+    for (long long b = 0; b < layout.total_batches; b++) {
+        compute_batch(tf, &layout, b, seed, timing, &batch_sum[b], &batch_sum_sq[b]);
     }
     double t1 = omp_get_wtime();
 
-    // Scalanie partii: estymata = Σ w·μ_s, wariancja = Σ w²·s_s²/n_s
-    double estimate = 0.0;
-    double variance = 0.0;
-    for (long long layer = 0; layer < layer_count; layer++) {
-        double layer_sum = 0.0;
-        double layer_sum_sq = 0.0;
-        for (long long chunk = 0; chunk < batches_per_layer; chunk++) {
-            long long b = layer * batches_per_layer + chunk;
-            layer_sum += batch_sum[b];
-            layer_sum_sq += batch_sum_sq[b];
-        }
-        double layer_mean = layer_sum / samples_per_layer;
-        double layer_variance = (layer_sum_sq - layer_sum * layer_sum / samples_per_layer)
-                                / (samples_per_layer - 1);
-        estimate += width * layer_mean;
-        variance += width * width * layer_variance / samples_per_layer;
+    // Scalanie: partie -> sumy warstw -> estymata i błąd standardowy
+    for (long long b = 0; b < layout.total_batches; b++) {
+        long long layer = b / layout.batches_per_layer;
+        layer_sum[layer] += batch_sum[b];
+        layer_sum_sq[layer] += batch_sum_sq[b];
     }
+    MonteCarloResult result;
+    merge_layers(&layout, layer_sum, layer_sum_sq, &result.estimate, &result.standard_error);
     double t2 = omp_get_wtime();
 
     free(batch_sum);
     free(batch_sum_sq);
+    free(layer_sum);
+    free(layer_sum_sq);
 
-    MonteCarloResult result;
-    result.estimate = estimate;
-    result.standard_error = sqrt(variance);
     result.time_core_seconds = t1 - t0;
     result.time_agg_seconds = t2 - t1;
     return result;

@@ -1,0 +1,4 @@
+# Zależności Pythona dla scripts/run_experiments.py (reszta to biblioteka standardowa).
+# Sprawdzone z matplotlib 3.11.2 i Pythonem 3.14 (WSL, Ubuntu).
+# Instalacja: python3 -m pip install --user --break-system-packages -r requirements.txt
+matplotlib>=3.8

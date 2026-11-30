@@ -127,3 +127,4 @@ Pliki tekstowe z zakończeniami LF (WSL). **[propozycja]**
 ## 8. Dziennik zmian
 
 - v0: uproszczenie do wersji studenckiej, bez rozgrzewki, bez pomiaru czasu pełnego, bez wersji sekwencyjnej jako osobnego trybu, bez ustawień wiązania wątków, nazwa parametru `--layers`.
+- v1: wersja MPI (`src/mpi_main.c`, `make mpi`): ciągłe zakresy partii na proces, `MPI_Reduce` sum i sum kwadratów warstw, 1 wątek na proces. Wspólne części wydzielone do `src/cli.c` i funkcji w `monte_carlo.c` (`make_layout`, `compute_batch`, `sum_batch_range`, `merge_layers`). Skrypt mierzy MPI i rysuje je razem z OpenMP.
