@@ -23,6 +23,13 @@ MPI_EXECUTABLE_PATH = "./src/mc_mpi"
 # --use-hwthread-cpus: Open MPI liczy wątki logiczne jako sloty, więc -np może sięgać
 # liczby wątków logicznych (bez tego domyślnie tylko liczba rdzeni fizycznych).
 MPIRUN_FLAGS = ["--use-hwthread-cpus"]
+CUDA_EXECUTABLE_PATH = "./src/mc_cuda"
+CUDA_PRECISIONS = ["double", "float"]
+CUDA_DEFAULT_BLOCK = 256
+DEFAULT_CUDA_BLOCKS = [32, 64, 128, 256, 512, 1024]
+DEFAULT_CUDA_EXTRA_SAMPLES = [100_000_000, 1_000_000_000]
+# float ma ok. 7 cyfr znaczących: wynik GPU float porównujemy z seq z tolerancją względną 1e-5
+CUDA_FLOAT_TOLERANCE = 1e-5
 FUNCTION_NAMES = ["sin", "poly"]
 EXACT_VALUES = {"sin": 2.0, "poly": 10.0}
 FUNCTION_LABELS = {"sin": "sin(x) na [0, π]", "poly": "3(x−1)²+4 na [0, 2]"}
@@ -87,6 +94,11 @@ RUN_ENV = dict(os.environ)
 OMP_WAIT_POLICY = None
 MPI_ENABLED = True
 MPI_PROCS = []
+CUDA_ENABLED = True
+CUDA_SAMPLE_COUNTS = []
+CUDA_LARGEST_N = 0
+CUDA_LARGEST_N_LABEL = ""
+CUDA_BLOCK_SIZES = []
 
 DATA_DIR = "data"
 PLOTS_DIR = "plots"
@@ -98,6 +110,9 @@ REFERENCE_CSV = ""
 SYSTEM_INFO_TXT = ""
 MPI_RAW_CSV = ""
 MPI_SUMMARY_CSV = ""
+CUDA_RAW_CSV = ""
+CUDA_SUMMARY_CSV = ""
+CUDA_COST_CSV = ""
 
 
 def parse_int_list(text, name):
@@ -124,6 +139,8 @@ def configure(args):
     global COST_THREADS, DATA_DIR, PLOTS_DIR, RAW_RESULTS_CSV, SUMMARY_CSV, COST_CSV
     global TIME_TO_EPS_CSV, REFERENCE_CSV, SYSTEM_INFO_TXT, RUN_ENV, OMP_WAIT_POLICY
     global MPI_ENABLED, MPI_PROCS, MPI_RAW_CSV, MPI_SUMMARY_CSV
+    global CUDA_ENABLED, CUDA_SAMPLE_COUNTS, CUDA_LARGEST_N, CUDA_LARGEST_N_LABEL
+    global CUDA_BLOCK_SIZES, CUDA_RAW_CSV, CUDA_SUMMARY_CSV, CUDA_COST_CSV
 
     if args.threads:
         THREAD_COUNTS = parse_int_list(args.threads, "threads")
@@ -168,6 +185,23 @@ def configure(args):
         raise SystemExit(f"Błąd: liczba procesów MPI nie może przekraczać liczby wątków "
                          f"logicznych ({CPU_COUNT})")
 
+    CUDA_RAW_CSV = os.path.join(DATA_DIR, "cuda_raw_results.csv")
+    CUDA_SUMMARY_CSV = os.path.join(DATA_DIR, "cuda_summary.csv")
+    CUDA_COST_CSV = os.path.join(DATA_DIR, "cuda_cost_breakdown.csv")
+    CUDA_ENABLED = not args.skip_cuda
+    CUDA_SAMPLE_COUNTS = parse_int_list(args.cuda_samples, "cuda-samples") if args.cuda_samples \
+        else sorted(set(SAMPLE_COUNTS) | set(DEFAULT_CUDA_EXTRA_SAMPLES))
+    bad = [n for n in CUDA_SAMPLE_COUNTS if n % LAYER_COUNT != 0 or n // LAYER_COUNT < 2]
+    if bad:
+        raise SystemExit(f"Błąd: N dla GPU musi być podzielne przez {LAYER_COUNT}; zły N: {bad}")
+    CUDA_LARGEST_N = max(CUDA_SAMPLE_COUNTS)
+    CUDA_LARGEST_N_LABEL = power_label(CUDA_LARGEST_N)
+    CUDA_BLOCK_SIZES = parse_int_list(args.cuda_blocks, "cuda-blocks") if args.cuda_blocks \
+        else DEFAULT_CUDA_BLOCKS
+    bad = [b for b in CUDA_BLOCK_SIZES if b < 32 or b > 1024 or b & (b - 1)]
+    if bad:
+        raise SystemExit(f"Błąd: rozmiar bloku musi być potęgą dwójki od 32 do 1024; zły: {bad}")
+
     OMP_WAIT_POLICY = args.omp_wait_policy
     RUN_ENV = dict(os.environ)
     if OMP_WAIT_POLICY:
@@ -202,6 +236,12 @@ def parse_arguments():
                         "plus liczba rdzeni fizycznych i wątków logicznych)")
     parser.add_argument("--skip-mpi", action="store_true",
                         help="pomiń wersję MPI (np. na komputerze bez Open MPI)")
+    parser.add_argument("--cuda-samples", help="siatka N dla GPU (domyślnie: siatka CPU "
+                        "plus 100000000 i 1000000000)")
+    parser.add_argument("--cuda-blocks", help="rozmiary bloku GPU do zbadania przy największym N, "
+                        "np. 64,256,1024 (domyślnie 32,64,128,256,512,1024)")
+    parser.add_argument("--skip-cuda", action="store_true",
+                        help="pomiń wersję CUDA (np. na komputerze bez karty NVIDIA)")
     return parser.parse_args()
 
 RAW_FIELDS = ["func", "method", "timing", "samples", "layers", "batch", "threads", "seed",
@@ -219,6 +259,19 @@ TIME_TO_EPS_FIELDS = ["func", "method", "eps", "reached", "samples", "threads",
                       "median_time_core_sec", "median_error"]
 MPI_RAW_FIELDS = ["processes" if f == "threads" else f for f in RAW_FIELDS]
 MPI_SUMMARY_FIELDS = ["processes" if f == "threads" else f for f in SUMMARY_FIELDS]
+CUDA_RAW_FIELDS = ["func", "method", "precision", "timing", "samples", "layers", "block",
+                   "blocks_per_layer", "seed", "estimate", "error", "ci_low", "ci_high",
+                   "std_error", "time_core_sec", "time_agg_sec", "time_full_sec",
+                   "time_wall_sec", "samples_per_sec"]
+CUDA_SUMMARY_FIELDS = ["func", "method", "precision", "samples", "layers", "block",
+                       "blocks_per_layer", "runs", "median_time_core_sec", "q25_time_core_sec",
+                       "q75_time_core_sec", "std_time_core_sec", "median_time_agg_sec",
+                       "median_time_full_sec", "median_time_wall_sec", "median_samples_per_sec",
+                       "median_error", "q25_error", "q75_error", "median_std_error",
+                       "ci_coverage"]
+CUDA_COST_FIELDS = ["func", "method", "precision", "samples", "block", "median_full_core_sec",
+                    "median_rng_sec", "median_func_sec", "median_agg_sec", "share_rng",
+                    "share_func", "share_agg"]
 REFERENCE_FIELDS = ["check", "func", "method", "samples", "threads", "batch",
                     "value_reference", "value_tested", "abs_diff", "passed"]
 
@@ -299,6 +352,38 @@ def run_mpi_one(func, method, samples, procs, seed, timing="full", batch=BATCH_S
     return row
 
 
+def build_cuda_arguments(func, method, samples, seed, precision, block, blocks, timing):
+    command = [CUDA_EXECUTABLE_PATH, "--func", func, "--method", method, "--samples",
+               str(samples), "--seed", str(seed), "--precision", precision, "--block", str(block),
+               "--blocks", str(blocks), "--timing", timing]
+    if method == "stratified":
+        command += ["--layers", str(LAYER_COUNT)]
+    return command
+
+
+def run_cuda_one(func, method, samples, seed, precision, block=CUDA_DEFAULT_BLOCK, blocks=0,
+                 timing="full"):
+    command = build_cuda_arguments(func, method, samples, seed, precision, block, blocks, timing)
+    start = time.perf_counter()
+    completed = subprocess.run(command, capture_output=True, text=True, env=RUN_ENV)
+    wall_time = time.perf_counter() - start
+    if completed.returncode != 0:
+        raise RuntimeError(f"Błąd dla {' '.join(command)}: {completed.stderr.strip()}")
+    lines = [line for line in completed.stdout.splitlines() if line.strip()]
+    fields = lines[-1].strip().split(",")
+    (estimate, absolute_error, ci_low, ci_high, std_error, time_core, time_agg,
+     time_full) = map(float, fields[:8])
+    return {
+        "func": func, "method": method, "precision": precision, "timing": timing,
+        "samples": samples, "layers": LAYER_COUNT if method == "stratified" else 0,
+        "block": block, "blocks_per_layer": int(fields[8]), "seed": seed,
+        "estimate": estimate, "error": absolute_error, "ci_low": ci_low, "ci_high": ci_high,
+        "std_error": std_error, "time_core_sec": time_core, "time_agg_sec": time_agg,
+        "time_full_sec": time_full, "time_wall_sec": wall_time,
+        "samples_per_sec": samples / max(time_core, 1e-12),
+    }
+
+
 def warm_up(func, method, samples, threads, timing):
     # Rozgrzewka: jedno uruchomienie bez zapisu do CSV
     run_one(func, method, samples, threads, seed=0, timing=timing)
@@ -346,6 +431,8 @@ def check_reference():
 
     if MPI_ENABLED:
         rows += check_mpi_reference()
+    if CUDA_ENABLED:
+        rows += check_cuda_reference()
 
     write_csv(REFERENCE_CSV, REFERENCE_FIELDS, rows)
     failed = [row for row in rows if not row["passed"]]
@@ -391,6 +478,125 @@ def check_mpi_reference():
                      "value_tested": "", "abs_diff": "",
                      "passed": int(completed.returncode != 0)})
     return rows
+
+
+def check_cuda_reference():
+    # GPU vs referencja sekwencyjna. double: ta sama tolerancja co CPU (różnice tylko z kolejności
+    # dodawania i funkcji sin na GPU). float: tolerancja względna 1e-5 (mniej cyfr znaczących).
+    rows = []
+    variants = [(precision, block, 0) for precision in CUDA_PRECISIONS for block in (32, 256, 1024)]
+    variants.append(("double", 256, 1))  # jeden blok na warstwę: długa pętla grid-stride
+    for func, method in product(FUNCTION_NAMES, METHOD_NAMES):
+        for samples, seed in product([10_000, 1_000_000], [1, 2]):
+            reference = run_one(func, method, samples, 1, seed, impl="seq")
+            for precision, block, blocks in variants:
+                tested = run_cuda_one(func, method, samples, seed, precision, block, blocks)
+                diff = abs(tested["estimate"] - reference["estimate"])
+                tolerance = TOLERANCE if precision == "double" else CUDA_FLOAT_TOLERANCE
+                limit = tolerance * max(1.0, abs(reference["estimate"]))
+                note = ", 1 blok na warstwę" if blocks == 1 else ""
+                rows.append({"check": f"seq vs cuda {precision}, blok={block}{note}, seed={seed}",
+                             "func": func, "method": method, "samples": samples,
+                             "threads": block, "batch": "",
+                             "value_reference": reference["estimate"],
+                             "value_tested": tested["estimate"],
+                             "abs_diff": diff, "passed": int(diff <= limit)})
+
+    edge_cases = [
+        ("cuda: blok 100 (nie potęga dwójki)", ["--block", "100"]),
+        ("cuda: nieznana precyzja", ["--precision", "half"]),
+        ("cuda: --impl seq niedostępne", ["--impl", "seq"]),
+        ("cuda: N niepodzielne przez K", ["--method", "stratified", "--samples", "10001",
+                                          "--layers", "10"]),
+    ]
+    for name, arguments in edge_cases:
+        command = [CUDA_EXECUTABLE_PATH, "--func", "sin", "--samples", "1000"] + arguments
+        completed = subprocess.run(command, capture_output=True, text=True, env=RUN_ENV)
+        rows.append({"check": f"przypadek brzegowy: {name}", "func": "", "method": "",
+                     "samples": "", "threads": "", "batch": "", "value_reference": "",
+                     "value_tested": "", "abs_diff": "",
+                     "passed": int(completed.returncode != 0)})
+    return rows
+
+
+def collect_cuda_runs():
+    # Dla każdej funkcji, metody i precyzji: siatka N przy domyślnym bloku, siatka bloków
+    # przy największym N oraz tryb rng (koszt generatora) przy największym N
+    configs = []
+    for func, method, precision in product(FUNCTION_NAMES, METHOD_NAMES, CUDA_PRECISIONS):
+        for samples in CUDA_SAMPLE_COUNTS:
+            configs.append((func, method, precision, samples, CUDA_DEFAULT_BLOCK, "full"))
+        for block in CUDA_BLOCK_SIZES:
+            if block != CUDA_DEFAULT_BLOCK:
+                configs.append((func, method, precision, CUDA_LARGEST_N, block, "full"))
+        configs.append((func, method, precision, CUDA_LARGEST_N, CUDA_DEFAULT_BLOCK, "rng"))
+    rows = []
+    for done, (func, method, precision, samples, block, timing) in enumerate(configs, 1):
+        run_cuda_one(func, method, samples, 0, precision, block, timing=timing)  # rozgrzewka
+        for seed in SEEDS:
+            rows.append(run_cuda_one(func, method, samples, seed, precision, block,
+                                     timing=timing))
+        print(f"[CUDA {done}/{len(configs)}] {func} {method} {precision} N={samples} "
+              f"blok={block} {timing}")
+    return rows
+
+
+def summarize_cuda(rows):
+    groups = {}
+    for row in rows:
+        if row["timing"] == "full":
+            key = (row["func"], row["method"], row["precision"], row["samples"], row["block"])
+            groups.setdefault(key, []).append(row)
+    summary = []
+    for (func, method, precision, samples, block), group in groups.items():
+        times = [row["time_core_sec"] for row in group]
+        errors = [row["error"] for row in group]
+        covered = [row["ci_low"] <= EXACT_VALUES[func] <= row["ci_high"] for row in group]
+        time_q25, time_q75 = quartiles(times)
+        error_q25, error_q75 = quartiles(errors)
+        summary.append({
+            "func": func, "method": method, "precision": precision, "samples": samples,
+            "layers": group[0]["layers"], "block": block,
+            "blocks_per_layer": group[0]["blocks_per_layer"], "runs": len(group),
+            "median_time_core_sec": statistics.median(times),
+            "q25_time_core_sec": time_q25, "q75_time_core_sec": time_q75,
+            "std_time_core_sec": statistics.stdev(times),
+            "median_time_agg_sec": statistics.median(row["time_agg_sec"] for row in group),
+            "median_time_full_sec": statistics.median(row["time_full_sec"] for row in group),
+            "median_time_wall_sec": statistics.median(row["time_wall_sec"] for row in group),
+            "median_samples_per_sec": statistics.median(row["samples_per_sec"] for row in group),
+            "median_error": statistics.median(errors),
+            "q25_error": error_q25, "q75_error": error_q75,
+            "median_std_error": statistics.median(row["std_error"] for row in group),
+            "ci_coverage": sum(covered) / len(covered),
+        })
+    return summary
+
+
+def build_cuda_cost(cuda_index, rows):
+    rng_groups = {}
+    for row in rows:
+        if row["timing"] == "rng":
+            key = (row["func"], row["method"], row["precision"], row["samples"], row["block"])
+            rng_groups.setdefault(key, []).append(row["time_core_sec"])
+    cost_rows = []
+    for func, method, precision in product(FUNCTION_NAMES, METHOD_NAMES, CUDA_PRECISIONS):
+        key = (func, method, precision, CUDA_LARGEST_N, CUDA_DEFAULT_BLOCK)
+        full = cuda_index[key]
+        rng_time = statistics.median(rng_groups[key])
+        full_time = full["median_time_core_sec"]
+        func_time = max(full_time - rng_time, 0.0)
+        agg_time = full["median_time_agg_sec"]
+        total = rng_time + func_time + agg_time
+        cost_rows.append({
+            "func": func, "method": method, "precision": precision,
+            "samples": CUDA_LARGEST_N, "block": CUDA_DEFAULT_BLOCK,
+            "median_full_core_sec": full_time, "median_rng_sec": rng_time,
+            "median_func_sec": func_time, "median_agg_sec": agg_time,
+            "share_rng": rng_time / total, "share_func": func_time / total,
+            "share_agg": agg_time / total,
+        })
+    return cost_rows
 
 
 def collect_mpi_runs():
@@ -530,6 +736,25 @@ def mpi_version():
     return lines[0] if lines else "nieznana"
 
 
+def gpu_info():
+    try:
+        completed = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version,memory.total",
+                                    "--format=csv,noheader"], capture_output=True, text=True)
+    except OSError:
+        return "nieznana"
+    lines = [line for line in completed.stdout.splitlines() if line.strip()]
+    return lines[0] if lines else "nieznana"
+
+
+def nvcc_version():
+    try:
+        completed = subprocess.run(["nvcc", "--version"], capture_output=True, text=True)
+    except OSError:
+        return "nieznana"
+    lines = [line for line in completed.stdout.splitlines() if "release" in line]
+    return lines[0].strip() if lines else "nieznana"
+
+
 def write_system_info():
     model, physical_cores = read_cpu_info()
     compiler = subprocess.run(["gcc", "--version"], capture_output=True, text=True).stdout
@@ -552,6 +777,11 @@ def write_system_info():
         f"MPI: {mpi_version() if MPI_ENABLED else 'pominięte (--skip-mpi)'}",
         f"Siatka procesów MPI: {MPI_PROCS if MPI_ENABLED else '-'} "
         f"(mpirun {' '.join(MPIRUN_FLAGS)}, 1 wątek na proces, MPI lokalne: 1 komputer)",
+        f"GPU: {gpu_info() if CUDA_ENABLED else 'pominięte (--skip-cuda)'}",
+        f"CUDA (nvcc): {nvcc_version() if CUDA_ENABLED else '-'}",
+        f"Siatka N dla GPU: {CUDA_SAMPLE_COUNTS if CUDA_ENABLED else '-'}",
+        f"Rozmiary bloku GPU: {CUDA_BLOCK_SIZES if CUDA_ENABLED else '-'} "
+        f"(domyślny {CUDA_DEFAULT_BLOCK}); precyzje: {', '.join(CUDA_PRECISIONS)}",
     ]
     with open(SYSTEM_INFO_TXT, "w", encoding="utf-8") as info_file:
         info_file.write("\n".join(lines) + "\n")
@@ -707,6 +937,154 @@ def plot_cost_breakdown(cost_rows, func):
     save_figure(figure, f"cost_breakdown_{func}.png")
 
 
+def plot_cuda_throughput(cuda_index, index, func):
+    figure, axis = plt.subplots(figsize=(7.5, 5.5))
+    for color, method in enumerate(METHOD_NAMES):
+        for precision, style in zip(CUDA_PRECISIONS, ["o-", "s--"]):
+            values = [cuda_index[(func, method, precision, samples, CUDA_DEFAULT_BLOCK)]
+                      ["median_samples_per_sec"] for samples in CUDA_SAMPLE_COUNTS]
+            axis.plot(CUDA_SAMPLE_COUNTS, values, style, color=f"C{color}",
+                      label=f"GPU {precision}, {METHOD_LABELS[method]}")
+    best_threads = max(SPEEDUP_THREADS)
+    cpu_values = [index[(func, "classic", samples, best_threads)]["median_samples_per_sec"]
+                  for samples in SAMPLE_COUNTS]
+    axis.plot(SAMPLE_COUNTS, cpu_values, "^:", color="gray",
+              label=f"CPU OpenMP p = {best_threads}, klasyczne")
+    axis.set_xscale("log")
+    axis.set_yscale("log")
+    axis.set_xlabel("liczba próbek N, skala logarytmiczna")
+    axis.set_ylabel("próbki na sekundę (czas rdzenia), skala logarytmiczna")
+    axis.set_title(f"Przepustowość GPU: {FUNCTION_LABELS[func]}\n"
+                   f"blok {CUDA_DEFAULT_BLOCK} wątków, mediana z {len(SEEDS)} ziaren")
+    axis.grid(True, which="both", alpha=0.3)
+    axis.legend(loc="lower right", fontsize=9)
+    save_figure(figure, f"gpu_throughput_{func}.png")
+
+
+def plot_cuda_block_size(cuda_index, func):
+    figure, axis = plt.subplots(figsize=(7.5, 5.5))
+    for color, method in enumerate(METHOD_NAMES):
+        for precision, style in zip(CUDA_PRECISIONS, ["o-", "s--"]):
+            rows = [cuda_index[(func, method, precision, CUDA_LARGEST_N, block)]
+                    for block in CUDA_BLOCK_SIZES]
+            medians = [1e3 * row["median_time_core_sec"] for row in rows]
+            lows = [1e3 * (row["median_time_core_sec"] - row["q25_time_core_sec"]) for row in rows]
+            highs = [1e3 * (row["q75_time_core_sec"] - row["median_time_core_sec"]) for row in rows]
+            axis.errorbar(CUDA_BLOCK_SIZES, medians, yerr=[lows, highs], fmt=style,
+                          color=f"C{color}", capsize=3,
+                          label=f"GPU {precision}, {METHOD_LABELS[method]}")
+    axis.set_xscale("log", base=2)
+    axis.set_xticks(CUDA_BLOCK_SIZES)
+    axis.set_xticklabels([str(block) for block in CUDA_BLOCK_SIZES])
+    axis.set_yscale("log")
+    axis.set_xlabel("rozmiar bloku (wątków w bloku), skala logarytmiczna")
+    axis.set_ylabel("czas kernela [ms], skala logarytmiczna")
+    axis.set_title(f"Wpływ rozmiaru bloku: {FUNCTION_LABELS[func]}, N = {CUDA_LARGEST_N_LABEL}")
+    axis.grid(True, which="both", alpha=0.3)
+    axis.legend(loc="best", fontsize=9)
+    save_figure(figure, f"gpu_block_size_{func}.png")
+
+
+def plot_cuda_cost(cuda_cost_rows, func):
+    selected = [row for row in cuda_cost_rows if row["func"] == func]
+    labels = [f"{row['precision']}\n{METHOD_LABELS[row['method']]}\n"
+              f"T = {1e3 * (row['median_full_core_sec'] + row['median_agg_sec']):.2f} ms"
+              for row in selected]
+    rng = [100 * row["share_rng"] for row in selected]
+    func_part = [100 * row["share_func"] for row in selected]
+    agg = [100 * row["share_agg"] for row in selected]
+    positions = range(len(selected))
+    figure, axis = plt.subplots(figsize=(8, 5.5))
+    axis.bar(positions, rng, label="generowanie liczb losowych (RNG)")
+    axis.bar(positions, func_part, bottom=rng, label="funkcja podcałkowa f(x)")
+    axis.bar(positions, agg, bottom=[a + b for a, b in zip(rng, func_part)],
+             label="kopiowanie wyników i scalanie")
+    axis.set_xticks(list(positions))
+    axis.set_xticklabels(labels)
+    axis.set_ylim(0, 100)
+    axis.set_ylabel("udział w czasie [%]")
+    axis.set_title(f"Podział kosztu na GPU: {FUNCTION_LABELS[func]}, N = {CUDA_LARGEST_N_LABEL}, "
+                   f"blok {CUDA_DEFAULT_BLOCK}")
+    axis.grid(True, axis="y", alpha=0.3)
+    axis.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3, fontsize=9)
+    save_figure(figure, f"gpu_cost_breakdown_{func}.png")
+
+
+def plot_gpu_vs_cpu(index, mpi_index, cuda_index, func):
+    # Porównanie przy największym N wspólnym dla CPU i GPU. Referencja: CPU, 1 wątek
+    # (OpenMP p = 1), ta sama metoda. Wszędzie czas rdzenia: losowanie, f(x), sumy.
+    if LARGEST_N not in CUDA_SAMPLE_COUNTS:
+        return
+    figure, axes = plt.subplots(1, 2, figsize=(11, 5.8), sharey=True)
+    for axis, method in zip(axes, METHOD_NAMES):
+        reference = index[(func, method, LARGEST_N, 1)]["median_time_core_sec"]
+        entries = [("CPU 1 wątek\n(referencja)", reference, "gray", "")]
+        best_threads = min(SPEEDUP_THREADS, key=lambda p: index[(func, method, LARGEST_N, p)]
+                           ["median_time_core_sec"])
+        entries.append((f"OpenMP\np = {best_threads}",
+                        index[(func, method, LARGEST_N, best_threads)]["median_time_core_sec"],
+                        "C2", ""))
+        if mpi_index is not None:
+            best_procs = min(MPI_PROCS, key=lambda p: mpi_index[(func, method, LARGEST_N, p)]
+                             ["median_time_core_sec"])
+            entries.append((f"MPI lokalne\nnp = {best_procs}",
+                            mpi_index[(func, method, LARGEST_N, best_procs)]
+                            ["median_time_core_sec"], "C3", ""))
+        for precision, hatch in zip(CUDA_PRECISIONS, ["", "//"]):
+            entries.append((f"GPU {precision}\nblok {CUDA_DEFAULT_BLOCK}",
+                            cuda_index[(func, method, precision, LARGEST_N, CUDA_DEFAULT_BLOCK)]
+                            ["median_time_core_sec"], "C4", hatch))
+        times_ms = [1e3 * entry[1] for entry in entries]
+        for position, (label, seconds, color, hatch) in enumerate(entries):
+            axis.bar(position, times_ms[position], color=color, hatch=hatch, edgecolor="black",
+                     linewidth=0.5)
+            axis.text(position, times_ms[position] * 1.12, f"S = {reference / seconds:.1f}",
+                      ha="center", fontsize=9)
+        axis.set_yscale("log")
+        axis.set_xticks(range(len(entries)))
+        axis.set_xticklabels([entry[0] for entry in entries], fontsize=8)
+        axis.set_title(METHOD_LABELS[method])
+        axis.grid(True, axis="y", which="both", alpha=0.3)
+    axes[0].set_ylabel("czas rdzenia [ms], skala logarytmiczna")
+    figure.suptitle(f"CPU vs GPU: {FUNCTION_LABELS[func]}, N = {LARGEST_N_LABEL}\n"
+                    "S = T(CPU 1 wątek, ta sama metoda) / T; GPU float (kreskowany) "
+                    "ma niższą precyzję niż pozostałe")
+    figure.tight_layout()
+    figure.subplots_adjust(top=0.84)
+    figure.savefig(os.path.join(PLOTS_DIR, f"gpu_vs_cpu_{func}.png"), dpi=120)
+    plt.close(figure)
+
+
+GPU_PLOTS_README = """
+### `gpu_throughput_<funkcja>.png`: przepustowość GPU
+
+- Pytanie: ile próbek na sekundę liczy GPU i jak to zależy od N.
+- Oś pozioma: N, skala logarytmiczna. Oś pionowa: próbki/s liczone z czasu kernela, skala logarytmiczna.
+- Linie: GPU double (ciągła, kółka) i float (przerywana, kwadraty), kolor oznacza metodę. Szara linia kropkowana: CPU OpenMP przy największym p, dla porównania.
+- Jak czytać: przy małym N GPU nie ma dość pracy i przepustowość rośnie z N; płaski przebieg oznacza, że karta jest w pełni wykorzystana.
+
+### `gpu_block_size_<funkcja>.png`: wpływ rozmiaru bloku
+
+- Pytanie: jak liczba wątków w bloku wpływa na czas kernela.
+- Oś pozioma: rozmiar bloku (32 do 1024), skala logarytmiczna. Oś pionowa: czas kernela w ms, skala logarytmiczna. Słupki: Q1-Q3.
+- Jak czytać: niżej oznacza szybciej. Zbyt małe bloki źle wykorzystują multiprocesory, zbyt duże wydłużają redukcję w bloku.
+
+### `gpu_cost_breakdown_<funkcja>.png`: podział kosztu na GPU
+
+- Pytanie: ile czasu GPU zajmuje generator liczb losowych, a ile funkcja podcałkowa.
+- RNG: czas kernela w trybie `--timing rng` (tylko losowanie). f(x): różnica czasu pełnego i RNG. Kopiowanie i scalanie: przeniesienie sum bloków na CPU i estymata.
+- Jak czytać: porównanie double i float pokazuje, ile kosztuje arytmetyka 64-bitowa na karcie do gier.
+
+### `gpu_vs_cpu_<funkcja>.png`: CPU vs GPU
+
+- Pytanie: jak najlepsze wersje wypadają względem jednego wątku CPU.
+- Słupki: czas rdzenia (skala logarytmiczna) dla CPU 1 wątek, najlepszego OpenMP, najlepszego MPI i GPU w obu precyzjach, przy tym samym N i tej samej metodzie.
+- Nad słupkiem: S = T(CPU 1 wątek) / T. Referencją jest zawsze CPU, 1 wątek, ta sama metoda.
+- Zakres mierzonych operacji jest ten sam (losowanie, f(x), sumy). GPU float ma niższą precyzję, więc nie jest porównaniem tej samej jakości; porównanie tej samej jakości to GPU double.
+- Czas pełny (z uruchomieniem programu i kontekstem CUDA) jest w `cuda_summary.csv` (`median_time_wall_sec`) i dla tak krótkich obliczeń jest wielokrotnie dłuższy niż czas rdzenia.
+"""
+
+
 def write_readme():
     sample_list = ", ".join(format(n, ",").replace(",", " ") for n in SAMPLE_COUNTS)
     thread_list = ", ".join(str(p) for p in THREAD_COUNTS)
@@ -726,6 +1104,22 @@ def write_readme():
     else:
         mpi_data_text = ""
         mpi_param_text = ""
+    if CUDA_ENABLED:
+        cuda_sample_list = ", ".join(format(n, ",").replace(",", " ") for n in CUDA_SAMPLE_COUNTS)
+        cuda_block_list = ", ".join(str(block) for block in CUDA_BLOCK_SIZES)
+        mpi_data_text += ("Dane GPU: `data/cuda_raw_results.csv`, `data/cuda_summary.csv`, "
+                          "`data/cuda_cost_breakdown.csv`.\n")
+        mpi_param_text += (f"- GPU (CUDA): precyzje double i float (sumy zawsze w double), "
+                           f"N: {cuda_sample_list}, domyślny blok {CUDA_DEFAULT_BLOCK} wątków, "
+                           f"rozmiary bloku badane przy N = {CUDA_LARGEST_N_LABEL}: "
+                           f"{cuda_block_list}. Liczba bloków dobierana automatycznie (jedna "
+                           "pełna fala na karcie).\n"
+                           "- Na GPU czas rdzenia to czas kernela (zdarzenia CUDA, po "
+                           "synchronizacji), czas agregacji to kopiowanie sum bloków na CPU i "
+                           "scalanie, a `time_full_sec` obejmuje też przydział i zwolnienie "
+                           "pamięci. Przed pomiarem: utworzenie kontekstu CUDA i jedno "
+                           "uruchomienie rozgrzewkowe kernela.\n")
+    gpu_plots_text = GPU_PLOTS_README if CUDA_ENABLED else ""
     text = f"""# Wykresy: jak je czytać
 
 Wszystkie wykresy i tabele generuje `scripts/run_experiments.py` z plików w `data/`.
@@ -798,7 +1192,7 @@ Konfiguracja sprzętu: `data/system_info.txt`.
 - Jak czytać: duży udział RNG oznacza, że generator jest wąskim gardłem. Duży udział f(x) oznacza, że koszt leży w funkcji podcałkowej.
 - Uwaga: część „RNG” zawiera też narzut pętli i partii, bo tryb RNG przechodzi tę samą strukturę.
 - Agregacja trwa rzędu mikrosekund, czyli poniżej 0,01 % całego czasu. Na wykresie jest więc niewidoczna; jest w legendzie dla kompletności.
-"""
+{gpu_plots_text}"""
     with open(os.path.join(PLOTS_DIR, "README.md"), "w", encoding="utf-8") as readme:
         readme.write(text)
 
@@ -813,7 +1207,8 @@ def main():
     print(f"Konfiguracja: p={THREAD_COUNTS}, N={SAMPLE_COUNTS}, ziarna={len(SEEDS)}, "
           f"dane -> {DATA_DIR}/, wykresy -> {PLOTS_DIR}/, "
           f"OMP_WAIT_POLICY={OMP_WAIT_POLICY or 'domyślne'}, "
-          f"MPI: {MPI_PROCS if MPI_ENABLED else 'pominięte'}")
+          f"MPI: {MPI_PROCS if MPI_ENABLED else 'pominięte'}, "
+          f"CUDA: {'N=' + str(CUDA_SAMPLE_COUNTS) if CUDA_ENABLED else 'pominięte'}")
     os.makedirs(DATA_DIR, exist_ok=True)
     os.makedirs(PLOTS_DIR, exist_ok=True)
 
@@ -824,6 +1219,11 @@ def main():
             raise SystemExit("Brak Open MPI (mpicc/mpirun). Zainstaluj: sudo apt install "
                              "openmpi-bin libopenmpi-dev, albo uruchom skrypt z --skip-mpi")
         subprocess.run(["make", "mpi"], check=True)
+    if CUDA_ENABLED:
+        if not shutil.which("nvcc"):
+            raise SystemExit("Brak nvcc (CUDA Toolkit). Zainstaluj CUDA w WSL albo uruchom skrypt "
+                             "z --skip-cuda")
+        subprocess.run(["make", "cuda"], check=True)
     write_system_info()
     check_reference()
 
@@ -845,6 +1245,17 @@ def main():
         mpi_index = {(row["func"], row["method"], row["samples"], row["processes"]): row
                      for row in mpi_summary}
 
+    cuda_rows, cuda_index, cuda_cost_rows = [], None, []
+    if CUDA_ENABLED:
+        cuda_rows = collect_cuda_runs()
+        write_csv(CUDA_RAW_CSV, CUDA_RAW_FIELDS, cuda_rows)
+        cuda_summary = summarize_cuda(cuda_rows)
+        write_csv(CUDA_SUMMARY_CSV, CUDA_SUMMARY_FIELDS, cuda_summary)
+        cuda_index = {(row["func"], row["method"], row["precision"], row["samples"],
+                       row["block"]): row for row in cuda_summary}
+        cuda_cost_rows = build_cuda_cost(cuda_index, cuda_rows)
+        write_csv(CUDA_COST_CSV, CUDA_COST_FIELDS, cuda_cost_rows)
+
     cost_rows = build_cost_breakdown(index, rng_rows)
     write_csv(COST_CSV, COST_FIELDS, cost_rows)
     eps_rows = build_time_to_eps(index)
@@ -858,12 +1269,20 @@ def main():
         plot_error_vs_n(index, func)
         plot_ci_coverage(index, func)
         plot_cost_breakdown(cost_rows, func)
+        if cuda_index is not None:
+            plot_cuda_throughput(cuda_index, index, func)
+            plot_cuda_block_size(cuda_index, func)
+            plot_cuda_cost(cuda_cost_rows, func)
+            plot_gpu_vs_cpu(index, mpi_index, cuda_index, func)
     write_readme()
 
     print(f"Zapisano {len(main_rows)} przebiegów głównych i {len(rng_rows)} przebiegów RNG "
           f"do {RAW_RESULTS_CSV}, statystyki do {SUMMARY_CSV}, wykresy do {PLOTS_DIR}/.")
     if MPI_ENABLED:
         print(f"MPI: {len(mpi_rows)} przebiegów do {MPI_RAW_CSV}, statystyki do {MPI_SUMMARY_CSV}.")
+    if CUDA_ENABLED:
+        print(f"CUDA: {len(cuda_rows)} przebiegów do {CUDA_RAW_CSV}, statystyki do "
+              f"{CUDA_SUMMARY_CSV}, podział kosztu do {CUDA_COST_CSV}.")
 
 
 if __name__ == "__main__":

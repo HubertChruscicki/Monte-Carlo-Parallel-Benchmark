@@ -3,3 +3,5 @@ src/mc_mpi
 data_test/
 plots_test/
 __pycache__/
+src/mc_cuda
+build/
