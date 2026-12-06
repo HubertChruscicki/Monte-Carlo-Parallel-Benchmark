@@ -1,5 +1,5 @@
-Data pomiarów: 2026-11-08 18:42:18
-System: Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.43
+Data pomiarów: 2026-12-06 20:03:16
+System: Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43
 Procesor: 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
 Rdzenie fizyczne: 8
 Wątki logiczne (os.cpu_count): 16
@@ -12,3 +12,10 @@ Liczba ziaren: 20
 Liczba warstw (stratified): 10
 Siatka N: [10000, 100000, 1000000, 10000000]
 Siatka p: [1, 2, 4, 8, 16, 32]
+OMP_WAIT_POLICY: passive
+MPI: --------------------------------------------------------------------------
+Siatka procesów MPI: [1, 2, 4, 8, 16] (mpirun --use-hwthread-cpus, 1 wątek na proces, MPI lokalne: 1 komputer)
+GPU: NVIDIA GeForce RTX 3050 Laptop GPU, 617.14, 4096 MiB
+CUDA (nvcc): Cuda compilation tools, release 13.3, V13.3.73
+Siatka N dla GPU: [10000, 100000, 1000000, 10000000, 100000000, 1000000000]
+Rozmiary bloku GPU: [32, 64, 128, 256, 512, 1024] (domyślny 256); precyzje: double, float
