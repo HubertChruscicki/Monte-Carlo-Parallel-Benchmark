@@ -1,84 +1,84 @@
 check,func,method,samples,threads,batch,value_reference,value_tested,abs_diff,passed
 "seq vs omp, p=1, seed=1",sin,classic,10000,1,10000,1.9920254122,1.9920254122,0.0,1
 "seq vs omp, p=2, seed=1",sin,classic,10000,2,10000,1.9920254122,1.9920254122,0.0,1
-"seq vs omp, p=16, seed=1",sin,classic,10000,16,10000,1.9920254122,1.9920254122,0.0,1
-"seq vs omp, partia=1000, seed=1",sin,classic,10000,16,1000,1.9920254122,1.9920254122,0.0,1
-"seq vs omp, partia > N, seed=1",sin,classic,10000,16,1000000000,1.9920254122,1.9920254122,0.0,1
+"seq vs omp, p=24, seed=1",sin,classic,10000,24,10000,1.9920254122,1.9920254122,0.0,1
+"seq vs omp, partia=1000, seed=1",sin,classic,10000,24,1000,1.9920254122,1.9920254122,0.0,1
+"seq vs omp, partia > N, seed=1",sin,classic,10000,24,1000000000,1.9920254122,1.9920254122,0.0,1
 "seq vs omp, p=1, seed=2",sin,classic,10000,1,10000,1.9951175938,1.9951175938,0.0,1
 "seq vs omp, p=2, seed=2",sin,classic,10000,2,10000,1.9951175938,1.9951175938,0.0,1
-"seq vs omp, p=16, seed=2",sin,classic,10000,16,10000,1.9951175938,1.9951175938,0.0,1
-"seq vs omp, partia=1000, seed=2",sin,classic,10000,16,1000,1.9951175938,1.9951175938,0.0,1
-"seq vs omp, partia > N, seed=2",sin,classic,10000,16,1000000000,1.9951175938,1.9951175938,0.0,1
+"seq vs omp, p=24, seed=2",sin,classic,10000,24,10000,1.9951175938,1.9951175938,0.0,1
+"seq vs omp, partia=1000, seed=2",sin,classic,10000,24,1000,1.9951175938,1.9951175938,0.0,1
+"seq vs omp, partia > N, seed=2",sin,classic,10000,24,1000000000,1.9951175938,1.9951175938,0.0,1
 "seq vs omp, p=1, seed=1",sin,classic,1000000,1,10000,1.9992294551,1.9992294551,0.0,1
 "seq vs omp, p=2, seed=1",sin,classic,1000000,2,10000,1.9992294551,1.9992294551,0.0,1
-"seq vs omp, p=16, seed=1",sin,classic,1000000,16,10000,1.9992294551,1.9992294551,0.0,1
-"seq vs omp, partia=1000, seed=1",sin,classic,1000000,16,1000,1.9992294551,1.9992294551,0.0,1
-"seq vs omp, partia > N, seed=1",sin,classic,1000000,16,1000000000,1.9992294551,1.9992294551,0.0,1
+"seq vs omp, p=24, seed=1",sin,classic,1000000,24,10000,1.9992294551,1.9992294551,0.0,1
+"seq vs omp, partia=1000, seed=1",sin,classic,1000000,24,1000,1.9992294551,1.9992294551,0.0,1
+"seq vs omp, partia > N, seed=1",sin,classic,1000000,24,1000000000,1.9992294551,1.9992294551,0.0,1
 "seq vs omp, p=1, seed=2",sin,classic,1000000,1,10000,1.9990563854,1.9990563854,0.0,1
 "seq vs omp, p=2, seed=2",sin,classic,1000000,2,10000,1.9990563854,1.9990563854,0.0,1
-"seq vs omp, p=16, seed=2",sin,classic,1000000,16,10000,1.9990563854,1.9990563854,0.0,1
-"seq vs omp, partia=1000, seed=2",sin,classic,1000000,16,1000,1.9990563854,1.9990563854,0.0,1
-"seq vs omp, partia > N, seed=2",sin,classic,1000000,16,1000000000,1.9990563854,1.9990563854,0.0,1
+"seq vs omp, p=24, seed=2",sin,classic,1000000,24,10000,1.9990563854,1.9990563854,0.0,1
+"seq vs omp, partia=1000, seed=2",sin,classic,1000000,24,1000,1.9990563854,1.9990563854,0.0,1
+"seq vs omp, partia > N, seed=2",sin,classic,1000000,24,1000000000,1.9990563854,1.9990563854,0.0,1
 "seq vs omp, p=1, seed=1",sin,stratified,10000,1,10000,1.9998102219,1.9998102219,0.0,1
 "seq vs omp, p=2, seed=1",sin,stratified,10000,2,10000,1.9998102219,1.9998102219,0.0,1
-"seq vs omp, p=16, seed=1",sin,stratified,10000,16,10000,1.9998102219,1.9998102219,0.0,1
-"seq vs omp, partia=1000, seed=1",sin,stratified,10000,16,1000,1.9998102219,1.9998102219,0.0,1
-"seq vs omp, partia > N, seed=1",sin,stratified,10000,16,1000000000,1.9998102219,1.9998102219,0.0,1
+"seq vs omp, p=24, seed=1",sin,stratified,10000,24,10000,1.9998102219,1.9998102219,0.0,1
+"seq vs omp, partia=1000, seed=1",sin,stratified,10000,24,1000,1.9998102219,1.9998102219,0.0,1
+"seq vs omp, partia > N, seed=1",sin,stratified,10000,24,1000000000,1.9998102219,1.9998102219,0.0,1
 "seq vs omp, p=1, seed=2",sin,stratified,10000,1,10000,2.0005955836,2.0005955836,0.0,1
 "seq vs omp, p=2, seed=2",sin,stratified,10000,2,10000,2.0005955836,2.0005955836,0.0,1
-"seq vs omp, p=16, seed=2",sin,stratified,10000,16,10000,2.0005955836,2.0005955836,0.0,1
-"seq vs omp, partia=1000, seed=2",sin,stratified,10000,16,1000,2.0005955836,2.0005955836,0.0,1
-"seq vs omp, partia > N, seed=2",sin,stratified,10000,16,1000000000,2.0005955836,2.0005955836,0.0,1
+"seq vs omp, p=24, seed=2",sin,stratified,10000,24,10000,2.0005955836,2.0005955836,0.0,1
+"seq vs omp, partia=1000, seed=2",sin,stratified,10000,24,1000,2.0005955836,2.0005955836,0.0,1
+"seq vs omp, partia > N, seed=2",sin,stratified,10000,24,1000000000,2.0005955836,2.0005955836,0.0,1
 "seq vs omp, p=1, seed=1",sin,stratified,1000000,1,10000,1.9999805721,1.9999805721,0.0,1
 "seq vs omp, p=2, seed=1",sin,stratified,1000000,2,10000,1.9999805721,1.9999805721,0.0,1
-"seq vs omp, p=16, seed=1",sin,stratified,1000000,16,10000,1.9999805721,1.9999805721,0.0,1
-"seq vs omp, partia=1000, seed=1",sin,stratified,1000000,16,1000,1.9999805721,1.9999805721,0.0,1
-"seq vs omp, partia > N, seed=1",sin,stratified,1000000,16,1000000000,1.9999805721,1.9999805721,0.0,1
+"seq vs omp, p=24, seed=1",sin,stratified,1000000,24,10000,1.9999805721,1.9999805721,0.0,1
+"seq vs omp, partia=1000, seed=1",sin,stratified,1000000,24,1000,1.9999805721,1.9999805721,0.0,1
+"seq vs omp, partia > N, seed=1",sin,stratified,1000000,24,1000000000,1.9999805721,1.9999805721,0.0,1
 "seq vs omp, p=1, seed=2",sin,stratified,1000000,1,10000,1.9998951336,1.9998951336,0.0,1
 "seq vs omp, p=2, seed=2",sin,stratified,1000000,2,10000,1.9998951336,1.9998951336,0.0,1
-"seq vs omp, p=16, seed=2",sin,stratified,1000000,16,10000,1.9998951336,1.9998951336,0.0,1
-"seq vs omp, partia=1000, seed=2",sin,stratified,1000000,16,1000,1.9998951336,1.9998951336,0.0,1
-"seq vs omp, partia > N, seed=2",sin,stratified,1000000,16,1000000000,1.9998951336,1.9998951336,0.0,1
+"seq vs omp, p=24, seed=2",sin,stratified,1000000,24,10000,1.9998951336,1.9998951336,0.0,1
+"seq vs omp, partia=1000, seed=2",sin,stratified,1000000,24,1000,1.9998951336,1.9998951336,0.0,1
+"seq vs omp, partia > N, seed=2",sin,stratified,1000000,24,1000000000,1.9998951336,1.9998951336,0.0,1
 "seq vs omp, p=1, seed=1",poly,classic,10000,1,10000,10.0152464083,10.0152464083,0.0,1
 "seq vs omp, p=2, seed=1",poly,classic,10000,2,10000,10.0152464083,10.0152464083,0.0,1
-"seq vs omp, p=16, seed=1",poly,classic,10000,16,10000,10.0152464083,10.0152464083,0.0,1
-"seq vs omp, partia=1000, seed=1",poly,classic,10000,16,1000,10.0152464083,10.0152464083,0.0,1
-"seq vs omp, partia > N, seed=1",poly,classic,10000,16,1000000000,10.0152464083,10.0152464083,0.0,1
+"seq vs omp, p=24, seed=1",poly,classic,10000,24,10000,10.0152464083,10.0152464083,0.0,1
+"seq vs omp, partia=1000, seed=1",poly,classic,10000,24,1000,10.0152464083,10.0152464083,0.0,1
+"seq vs omp, partia > N, seed=1",poly,classic,10000,24,1000000000,10.0152464083,10.0152464083,0.0,1
 "seq vs omp, p=1, seed=2",poly,classic,10000,1,10000,10.0099385861,10.0099385861,0.0,1
 "seq vs omp, p=2, seed=2",poly,classic,10000,2,10000,10.0099385861,10.0099385861,0.0,1
-"seq vs omp, p=16, seed=2",poly,classic,10000,16,10000,10.0099385861,10.0099385861,0.0,1
-"seq vs omp, partia=1000, seed=2",poly,classic,10000,16,1000,10.0099385861,10.0099385861,0.0,1
-"seq vs omp, partia > N, seed=2",poly,classic,10000,16,1000000000,10.0099385861,10.0099385861,0.0,1
+"seq vs omp, p=24, seed=2",poly,classic,10000,24,10000,10.0099385861,10.0099385861,0.0,1
+"seq vs omp, partia=1000, seed=2",poly,classic,10000,24,1000,10.0099385861,10.0099385861,0.0,1
+"seq vs omp, partia > N, seed=2",poly,classic,10000,24,1000000000,10.0099385861,10.0099385861,0.0,1
 "seq vs omp, p=1, seed=1",poly,classic,1000000,1,10000,10.0013656715,10.0013656715,0.0,1
 "seq vs omp, p=2, seed=1",poly,classic,1000000,2,10000,10.0013656715,10.0013656715,0.0,1
-"seq vs omp, p=16, seed=1",poly,classic,1000000,16,10000,10.0013656715,10.0013656715,0.0,1
-"seq vs omp, partia=1000, seed=1",poly,classic,1000000,16,1000,10.0013656715,10.0013656715,0.0,1
-"seq vs omp, partia > N, seed=1",poly,classic,1000000,16,1000000000,10.0013656715,10.0013656715,0.0,1
+"seq vs omp, p=24, seed=1",poly,classic,1000000,24,10000,10.0013656715,10.0013656715,0.0,1
+"seq vs omp, partia=1000, seed=1",poly,classic,1000000,24,1000,10.0013656715,10.0013656715,0.0,1
+"seq vs omp, partia > N, seed=1",poly,classic,1000000,24,1000000000,10.0013656715,10.0013656715,0.0,1
 "seq vs omp, p=1, seed=2",poly,classic,1000000,1,10000,10.0016843154,10.0016843154,0.0,1
 "seq vs omp, p=2, seed=2",poly,classic,1000000,2,10000,10.0016843154,10.0016843154,0.0,1
-"seq vs omp, p=16, seed=2",poly,classic,1000000,16,10000,10.0016843154,10.0016843154,0.0,1
-"seq vs omp, partia=1000, seed=2",poly,classic,1000000,16,1000,10.0016843154,10.0016843154,0.0,1
-"seq vs omp, partia > N, seed=2",poly,classic,1000000,16,1000000000,10.0016843154,10.0016843154,0.0,1
+"seq vs omp, p=24, seed=2",poly,classic,1000000,24,10000,10.0016843154,10.0016843154,0.0,1
+"seq vs omp, partia=1000, seed=2",poly,classic,1000000,24,1000,10.0016843154,10.0016843154,0.0,1
+"seq vs omp, partia > N, seed=2",poly,classic,1000000,24,1000000000,10.0016843154,10.0016843154,0.0,1
 "seq vs omp, p=1, seed=1",poly,stratified,10000,1,10000,10.0010725468,10.0010725468,0.0,1
 "seq vs omp, p=2, seed=1",poly,stratified,10000,2,10000,10.0010725468,10.0010725468,0.0,1
-"seq vs omp, p=16, seed=1",poly,stratified,10000,16,10000,10.0010725468,10.0010725468,0.0,1
-"seq vs omp, partia=1000, seed=1",poly,stratified,10000,16,1000,10.0010725468,10.0010725468,0.0,1
-"seq vs omp, partia > N, seed=1",poly,stratified,10000,16,1000000000,10.0010725468,10.0010725468,0.0,1
+"seq vs omp, p=24, seed=1",poly,stratified,10000,24,10000,10.0010725468,10.0010725468,0.0,1
+"seq vs omp, partia=1000, seed=1",poly,stratified,10000,24,1000,10.0010725468,10.0010725468,0.0,1
+"seq vs omp, partia > N, seed=1",poly,stratified,10000,24,1000000000,10.0010725468,10.0010725468,0.0,1
 "seq vs omp, p=1, seed=2",poly,stratified,10000,1,10000,9.9986394236,9.9986394236,0.0,1
 "seq vs omp, p=2, seed=2",poly,stratified,10000,2,10000,9.9986394236,9.9986394236,0.0,1
-"seq vs omp, p=16, seed=2",poly,stratified,10000,16,10000,9.9986394236,9.9986394236,0.0,1
-"seq vs omp, partia=1000, seed=2",poly,stratified,10000,16,1000,9.9986394236,9.9986394236,0.0,1
-"seq vs omp, partia > N, seed=2",poly,stratified,10000,16,1000000000,9.9986394236,9.9986394236,0.0,1
+"seq vs omp, p=24, seed=2",poly,stratified,10000,24,10000,9.9986394236,9.9986394236,0.0,1
+"seq vs omp, partia=1000, seed=2",poly,stratified,10000,24,1000,9.9986394236,9.9986394236,0.0,1
+"seq vs omp, partia > N, seed=2",poly,stratified,10000,24,1000000000,9.9986394236,9.9986394236,0.0,1
 "seq vs omp, p=1, seed=1",poly,stratified,1000000,1,10000,10.0000767142,10.0000767142,0.0,1
 "seq vs omp, p=2, seed=1",poly,stratified,1000000,2,10000,10.0000767142,10.0000767142,0.0,1
-"seq vs omp, p=16, seed=1",poly,stratified,1000000,16,10000,10.0000767142,10.0000767142,0.0,1
-"seq vs omp, partia=1000, seed=1",poly,stratified,1000000,16,1000,10.0000767142,10.0000767142,0.0,1
-"seq vs omp, partia > N, seed=1",poly,stratified,1000000,16,1000000000,10.0000767142,10.0000767142,0.0,1
+"seq vs omp, p=24, seed=1",poly,stratified,1000000,24,10000,10.0000767142,10.0000767142,0.0,1
+"seq vs omp, partia=1000, seed=1",poly,stratified,1000000,24,1000,10.0000767142,10.0000767142,0.0,1
+"seq vs omp, partia > N, seed=1",poly,stratified,1000000,24,1000000000,10.0000767142,10.0000767142,0.0,1
 "seq vs omp, p=1, seed=2",poly,stratified,1000000,1,10000,10.0002134959,10.0002134959,0.0,1
 "seq vs omp, p=2, seed=2",poly,stratified,1000000,2,10000,10.0002134959,10.0002134959,0.0,1
-"seq vs omp, p=16, seed=2",poly,stratified,1000000,16,10000,10.0002134959,10.0002134959,0.0,1
-"seq vs omp, partia=1000, seed=2",poly,stratified,1000000,16,1000,10.0002134959,10.0002134959,0.0,1
-"seq vs omp, partia > N, seed=2",poly,stratified,1000000,16,1000000000,10.0002134959,10.0002134959,0.0,1
+"seq vs omp, p=24, seed=2",poly,stratified,1000000,24,10000,10.0002134959,10.0002134959,0.0,1
+"seq vs omp, partia=1000, seed=2",poly,stratified,1000000,24,1000,10.0002134959,10.0002134959,0.0,1
+"seq vs omp, partia > N, seed=2",poly,stratified,1000000,24,1000000000,10.0002134959,10.0002134959,0.0,1
 przypadek brzegowy: N = 2 (klasyczne),,,,,,,,,1
 przypadek brzegowy: N niepodzielne przez K,,,,,,,,,1
 przypadek brzegowy: partia = 0,,,,,,,,,1
@@ -87,99 +87,99 @@ przypadek brzegowy: tryb rng z --impl seq,,,,,,,,,1
 "seq vs mpi, np=1, seed=1",sin,classic,10000,1,10000,1.9920254122,1.9920254122,0.0,1
 "seq vs mpi, np=2, seed=1",sin,classic,10000,2,10000,1.9920254122,1.9920254122,0.0,1
 "seq vs mpi, np=3, seed=1",sin,classic,10000,3,10000,1.9920254122,1.9920254122,0.0,1
-"seq vs mpi, np=16, seed=1",sin,classic,10000,16,10000,1.9920254122,1.9920254122,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",sin,classic,10000,16,1000,1.9920254122,1.9920254122,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",sin,classic,10000,16,1000000000,1.9920254122,1.9920254122,0.0,1
+"seq vs mpi, np=24, seed=1",sin,classic,10000,24,10000,1.9920254122,1.9920254122,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",sin,classic,10000,24,1000,1.9920254122,1.9920254122,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",sin,classic,10000,24,1000000000,1.9920254122,1.9920254122,0.0,1
 "seq vs mpi, np=1, seed=2",sin,classic,10000,1,10000,1.9951175938,1.9951175938,0.0,1
 "seq vs mpi, np=2, seed=2",sin,classic,10000,2,10000,1.9951175938,1.9951175938,0.0,1
 "seq vs mpi, np=3, seed=2",sin,classic,10000,3,10000,1.9951175938,1.9951175938,0.0,1
-"seq vs mpi, np=16, seed=2",sin,classic,10000,16,10000,1.9951175938,1.9951175938,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",sin,classic,10000,16,1000,1.9951175938,1.9951175938,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",sin,classic,10000,16,1000000000,1.9951175938,1.9951175938,0.0,1
+"seq vs mpi, np=24, seed=2",sin,classic,10000,24,10000,1.9951175938,1.9951175938,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",sin,classic,10000,24,1000,1.9951175938,1.9951175938,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",sin,classic,10000,24,1000000000,1.9951175938,1.9951175938,0.0,1
 "seq vs mpi, np=1, seed=1",sin,classic,1000000,1,10000,1.9992294551,1.9992294551,0.0,1
 "seq vs mpi, np=2, seed=1",sin,classic,1000000,2,10000,1.9992294551,1.9992294551,0.0,1
 "seq vs mpi, np=3, seed=1",sin,classic,1000000,3,10000,1.9992294551,1.9992294551,0.0,1
-"seq vs mpi, np=16, seed=1",sin,classic,1000000,16,10000,1.9992294551,1.9992294551,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",sin,classic,1000000,16,1000,1.9992294551,1.9992294551,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",sin,classic,1000000,16,1000000000,1.9992294551,1.9992294551,0.0,1
+"seq vs mpi, np=24, seed=1",sin,classic,1000000,24,10000,1.9992294551,1.9992294551,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",sin,classic,1000000,24,1000,1.9992294551,1.9992294551,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",sin,classic,1000000,24,1000000000,1.9992294551,1.9992294551,0.0,1
 "seq vs mpi, np=1, seed=2",sin,classic,1000000,1,10000,1.9990563854,1.9990563854,0.0,1
 "seq vs mpi, np=2, seed=2",sin,classic,1000000,2,10000,1.9990563854,1.9990563854,0.0,1
 "seq vs mpi, np=3, seed=2",sin,classic,1000000,3,10000,1.9990563854,1.9990563854,0.0,1
-"seq vs mpi, np=16, seed=2",sin,classic,1000000,16,10000,1.9990563854,1.9990563854,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",sin,classic,1000000,16,1000,1.9990563854,1.9990563854,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",sin,classic,1000000,16,1000000000,1.9990563854,1.9990563854,0.0,1
+"seq vs mpi, np=24, seed=2",sin,classic,1000000,24,10000,1.9990563854,1.9990563854,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",sin,classic,1000000,24,1000,1.9990563854,1.9990563854,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",sin,classic,1000000,24,1000000000,1.9990563854,1.9990563854,0.0,1
 "seq vs mpi, np=1, seed=1",sin,stratified,10000,1,10000,1.9998102219,1.9998102219,0.0,1
 "seq vs mpi, np=2, seed=1",sin,stratified,10000,2,10000,1.9998102219,1.9998102219,0.0,1
 "seq vs mpi, np=3, seed=1",sin,stratified,10000,3,10000,1.9998102219,1.9998102219,0.0,1
-"seq vs mpi, np=16, seed=1",sin,stratified,10000,16,10000,1.9998102219,1.9998102219,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",sin,stratified,10000,16,1000,1.9998102219,1.9998102219,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",sin,stratified,10000,16,1000000000,1.9998102219,1.9998102219,0.0,1
+"seq vs mpi, np=24, seed=1",sin,stratified,10000,24,10000,1.9998102219,1.9998102219,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",sin,stratified,10000,24,1000,1.9998102219,1.9998102219,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",sin,stratified,10000,24,1000000000,1.9998102219,1.9998102219,0.0,1
 "seq vs mpi, np=1, seed=2",sin,stratified,10000,1,10000,2.0005955836,2.0005955836,0.0,1
 "seq vs mpi, np=2, seed=2",sin,stratified,10000,2,10000,2.0005955836,2.0005955836,0.0,1
 "seq vs mpi, np=3, seed=2",sin,stratified,10000,3,10000,2.0005955836,2.0005955836,0.0,1
-"seq vs mpi, np=16, seed=2",sin,stratified,10000,16,10000,2.0005955836,2.0005955836,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",sin,stratified,10000,16,1000,2.0005955836,2.0005955836,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",sin,stratified,10000,16,1000000000,2.0005955836,2.0005955836,0.0,1
+"seq vs mpi, np=24, seed=2",sin,stratified,10000,24,10000,2.0005955836,2.0005955836,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",sin,stratified,10000,24,1000,2.0005955836,2.0005955836,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",sin,stratified,10000,24,1000000000,2.0005955836,2.0005955836,0.0,1
 "seq vs mpi, np=1, seed=1",sin,stratified,1000000,1,10000,1.9999805721,1.9999805721,0.0,1
 "seq vs mpi, np=2, seed=1",sin,stratified,1000000,2,10000,1.9999805721,1.9999805721,0.0,1
 "seq vs mpi, np=3, seed=1",sin,stratified,1000000,3,10000,1.9999805721,1.9999805721,0.0,1
-"seq vs mpi, np=16, seed=1",sin,stratified,1000000,16,10000,1.9999805721,1.9999805721,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",sin,stratified,1000000,16,1000,1.9999805721,1.9999805721,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",sin,stratified,1000000,16,1000000000,1.9999805721,1.9999805721,0.0,1
+"seq vs mpi, np=24, seed=1",sin,stratified,1000000,24,10000,1.9999805721,1.9999805721,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",sin,stratified,1000000,24,1000,1.9999805721,1.9999805721,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",sin,stratified,1000000,24,1000000000,1.9999805721,1.9999805721,0.0,1
 "seq vs mpi, np=1, seed=2",sin,stratified,1000000,1,10000,1.9998951336,1.9998951336,0.0,1
 "seq vs mpi, np=2, seed=2",sin,stratified,1000000,2,10000,1.9998951336,1.9998951336,0.0,1
 "seq vs mpi, np=3, seed=2",sin,stratified,1000000,3,10000,1.9998951336,1.9998951336,0.0,1
-"seq vs mpi, np=16, seed=2",sin,stratified,1000000,16,10000,1.9998951336,1.9998951336,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",sin,stratified,1000000,16,1000,1.9998951336,1.9998951336,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",sin,stratified,1000000,16,1000000000,1.9998951336,1.9998951336,0.0,1
+"seq vs mpi, np=24, seed=2",sin,stratified,1000000,24,10000,1.9998951336,1.9998951336,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",sin,stratified,1000000,24,1000,1.9998951336,1.9998951336,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",sin,stratified,1000000,24,1000000000,1.9998951336,1.9998951336,0.0,1
 "seq vs mpi, np=1, seed=1",poly,classic,10000,1,10000,10.0152464083,10.0152464083,0.0,1
 "seq vs mpi, np=2, seed=1",poly,classic,10000,2,10000,10.0152464083,10.0152464083,0.0,1
 "seq vs mpi, np=3, seed=1",poly,classic,10000,3,10000,10.0152464083,10.0152464083,0.0,1
-"seq vs mpi, np=16, seed=1",poly,classic,10000,16,10000,10.0152464083,10.0152464083,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",poly,classic,10000,16,1000,10.0152464083,10.0152464083,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",poly,classic,10000,16,1000000000,10.0152464083,10.0152464083,0.0,1
+"seq vs mpi, np=24, seed=1",poly,classic,10000,24,10000,10.0152464083,10.0152464083,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",poly,classic,10000,24,1000,10.0152464083,10.0152464083,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",poly,classic,10000,24,1000000000,10.0152464083,10.0152464083,0.0,1
 "seq vs mpi, np=1, seed=2",poly,classic,10000,1,10000,10.0099385861,10.0099385861,0.0,1
 "seq vs mpi, np=2, seed=2",poly,classic,10000,2,10000,10.0099385861,10.0099385861,0.0,1
 "seq vs mpi, np=3, seed=2",poly,classic,10000,3,10000,10.0099385861,10.0099385861,0.0,1
-"seq vs mpi, np=16, seed=2",poly,classic,10000,16,10000,10.0099385861,10.0099385861,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",poly,classic,10000,16,1000,10.0099385861,10.0099385861,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",poly,classic,10000,16,1000000000,10.0099385861,10.0099385861,0.0,1
+"seq vs mpi, np=24, seed=2",poly,classic,10000,24,10000,10.0099385861,10.0099385861,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",poly,classic,10000,24,1000,10.0099385861,10.0099385861,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",poly,classic,10000,24,1000000000,10.0099385861,10.0099385861,0.0,1
 "seq vs mpi, np=1, seed=1",poly,classic,1000000,1,10000,10.0013656715,10.0013656715,0.0,1
 "seq vs mpi, np=2, seed=1",poly,classic,1000000,2,10000,10.0013656715,10.0013656715,0.0,1
 "seq vs mpi, np=3, seed=1",poly,classic,1000000,3,10000,10.0013656715,10.0013656715,0.0,1
-"seq vs mpi, np=16, seed=1",poly,classic,1000000,16,10000,10.0013656715,10.0013656715,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",poly,classic,1000000,16,1000,10.0013656715,10.0013656715,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",poly,classic,1000000,16,1000000000,10.0013656715,10.0013656715,0.0,1
+"seq vs mpi, np=24, seed=1",poly,classic,1000000,24,10000,10.0013656715,10.0013656715,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",poly,classic,1000000,24,1000,10.0013656715,10.0013656715,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",poly,classic,1000000,24,1000000000,10.0013656715,10.0013656715,0.0,1
 "seq vs mpi, np=1, seed=2",poly,classic,1000000,1,10000,10.0016843154,10.0016843154,0.0,1
 "seq vs mpi, np=2, seed=2",poly,classic,1000000,2,10000,10.0016843154,10.0016843154,0.0,1
 "seq vs mpi, np=3, seed=2",poly,classic,1000000,3,10000,10.0016843154,10.0016843154,0.0,1
-"seq vs mpi, np=16, seed=2",poly,classic,1000000,16,10000,10.0016843154,10.0016843154,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",poly,classic,1000000,16,1000,10.0016843154,10.0016843154,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",poly,classic,1000000,16,1000000000,10.0016843154,10.0016843154,0.0,1
+"seq vs mpi, np=24, seed=2",poly,classic,1000000,24,10000,10.0016843154,10.0016843154,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",poly,classic,1000000,24,1000,10.0016843154,10.0016843154,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",poly,classic,1000000,24,1000000000,10.0016843154,10.0016843154,0.0,1
 "seq vs mpi, np=1, seed=1",poly,stratified,10000,1,10000,10.0010725468,10.0010725468,0.0,1
 "seq vs mpi, np=2, seed=1",poly,stratified,10000,2,10000,10.0010725468,10.0010725468,0.0,1
 "seq vs mpi, np=3, seed=1",poly,stratified,10000,3,10000,10.0010725468,10.0010725468,0.0,1
-"seq vs mpi, np=16, seed=1",poly,stratified,10000,16,10000,10.0010725468,10.0010725468,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",poly,stratified,10000,16,1000,10.0010725468,10.0010725468,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",poly,stratified,10000,16,1000000000,10.0010725468,10.0010725468,0.0,1
+"seq vs mpi, np=24, seed=1",poly,stratified,10000,24,10000,10.0010725468,10.0010725468,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",poly,stratified,10000,24,1000,10.0010725468,10.0010725468,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",poly,stratified,10000,24,1000000000,10.0010725468,10.0010725468,0.0,1
 "seq vs mpi, np=1, seed=2",poly,stratified,10000,1,10000,9.9986394236,9.9986394236,0.0,1
 "seq vs mpi, np=2, seed=2",poly,stratified,10000,2,10000,9.9986394236,9.9986394236,0.0,1
 "seq vs mpi, np=3, seed=2",poly,stratified,10000,3,10000,9.9986394236,9.9986394236,0.0,1
-"seq vs mpi, np=16, seed=2",poly,stratified,10000,16,10000,9.9986394236,9.9986394236,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",poly,stratified,10000,16,1000,9.9986394236,9.9986394236,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",poly,stratified,10000,16,1000000000,9.9986394236,9.9986394236,0.0,1
+"seq vs mpi, np=24, seed=2",poly,stratified,10000,24,10000,9.9986394236,9.9986394236,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",poly,stratified,10000,24,1000,9.9986394236,9.9986394236,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",poly,stratified,10000,24,1000000000,9.9986394236,9.9986394236,0.0,1
 "seq vs mpi, np=1, seed=1",poly,stratified,1000000,1,10000,10.0000767142,10.0000767142,0.0,1
 "seq vs mpi, np=2, seed=1",poly,stratified,1000000,2,10000,10.0000767142,10.0000767142,0.0,1
 "seq vs mpi, np=3, seed=1",poly,stratified,1000000,3,10000,10.0000767142,10.0000767142,0.0,1
-"seq vs mpi, np=16, seed=1",poly,stratified,1000000,16,10000,10.0000767142,10.0000767142,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=1",poly,stratified,1000000,16,1000,10.0000767142,10.0000767142,0.0,1
-"seq vs mpi, np=16, partia > N, seed=1",poly,stratified,1000000,16,1000000000,10.0000767142,10.0000767142,0.0,1
+"seq vs mpi, np=24, seed=1",poly,stratified,1000000,24,10000,10.0000767142,10.0000767142,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=1",poly,stratified,1000000,24,1000,10.0000767142,10.0000767142,0.0,1
+"seq vs mpi, np=24, partia > N, seed=1",poly,stratified,1000000,24,1000000000,10.0000767142,10.0000767142,0.0,1
 "seq vs mpi, np=1, seed=2",poly,stratified,1000000,1,10000,10.0002134959,10.0002134959,0.0,1
 "seq vs mpi, np=2, seed=2",poly,stratified,1000000,2,10000,10.0002134959,10.0002134959,0.0,1
 "seq vs mpi, np=3, seed=2",poly,stratified,1000000,3,10000,10.0002134959,10.0002134959,0.0,1
-"seq vs mpi, np=16, seed=2",poly,stratified,1000000,16,10000,10.0002134959,10.0002134959,0.0,1
-"seq vs mpi, np=16, partia=1000, seed=2",poly,stratified,1000000,16,1000,10.0002134959,10.0002134959,0.0,1
-"seq vs mpi, np=16, partia > N, seed=2",poly,stratified,1000000,16,1000000000,10.0002134959,10.0002134959,0.0,1
+"seq vs mpi, np=24, seed=2",poly,stratified,1000000,24,10000,10.0002134959,10.0002134959,0.0,1
+"seq vs mpi, np=24, partia=1000, seed=2",poly,stratified,1000000,24,1000,10.0002134959,10.0002134959,0.0,1
+"seq vs mpi, np=24, partia > N, seed=2",poly,stratified,1000000,24,1000000000,10.0002134959,10.0002134959,0.0,1
 przypadek brzegowy: mpi: --impl seq niedostępne,,,,2,,,,,1
 przypadek brzegowy: mpi: nieznana funkcja,,,,2,,,,,1
 przypadek brzegowy: mpi: N niepodzielne przez K,,,,2,,,,,1
@@ -200,16 +200,16 @@ przypadek brzegowy: mpi: N niepodzielne przez K,,,,2,,,,,1
 "seq vs cuda double, blok=32, seed=1",sin,classic,1000000,32,,1.9992294551,1.9992294551,0.0,1
 "seq vs cuda double, blok=256, seed=1",sin,classic,1000000,256,,1.9992294551,1.9992294551,0.0,1
 "seq vs cuda double, blok=1024, seed=1",sin,classic,1000000,1024,,1.9992294551,1.9992294551,0.0,1
-"seq vs cuda float, blok=32, seed=1",sin,classic,1000000,32,,1.9992294551,1.9992294245,3.06000000893647e-08,1
-"seq vs cuda float, blok=256, seed=1",sin,classic,1000000,256,,1.9992294551,1.9992294245,3.06000000893647e-08,1
-"seq vs cuda float, blok=1024, seed=1",sin,classic,1000000,1024,,1.9992294551,1.9992294254,2.9700000014898364e-08,1
+"seq vs cuda float, blok=32, seed=1",sin,classic,1000000,32,,1.9992294551,1.9992294231,3.199999998315661e-08,1
+"seq vs cuda float, blok=256, seed=1",sin,classic,1000000,256,,1.9992294551,1.9992294231,3.199999998315661e-08,1
+"seq vs cuda float, blok=1024, seed=1",sin,classic,1000000,1024,,1.9992294551,1.9992294246,3.050000008109066e-08,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=1",sin,classic,1000000,256,,1.9992294551,1.9992294551,0.0,1
 "seq vs cuda double, blok=32, seed=2",sin,classic,1000000,32,,1.9990563854,1.9990563854,0.0,1
 "seq vs cuda double, blok=256, seed=2",sin,classic,1000000,256,,1.9990563854,1.9990563854,0.0,1
 "seq vs cuda double, blok=1024, seed=2",sin,classic,1000000,1024,,1.9990563854,1.9990563854,0.0,1
-"seq vs cuda float, blok=32, seed=2",sin,classic,1000000,32,,1.9990563854,1.9990563533,3.209999999143065e-08,1
-"seq vs cuda float, blok=256, seed=2",sin,classic,1000000,256,,1.9990563854,1.9990563533,3.209999999143065e-08,1
-"seq vs cuda float, blok=1024, seed=2",sin,classic,1000000,1024,,1.9990563854,1.9990563544,3.100000012246085e-08,1
+"seq vs cuda float, blok=32, seed=2",sin,classic,1000000,32,,1.9990563854,1.9990563536,3.1800000188653144e-08,1
+"seq vs cuda float, blok=256, seed=2",sin,classic,1000000,256,,1.9990563854,1.9990563536,3.1800000188653144e-08,1
+"seq vs cuda float, blok=1024, seed=2",sin,classic,1000000,1024,,1.9990563854,1.9990563534,3.199999998315661e-08,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=2",sin,classic,1000000,256,,1.9990563854,1.9990563854,0.0,1
 "seq vs cuda double, blok=32, seed=1",sin,stratified,10000,32,,1.9998102219,1.9998102219,0.0,1
 "seq vs cuda double, blok=256, seed=1",sin,stratified,10000,256,,1.9998102219,1.9998102219,0.0,1
@@ -228,16 +228,16 @@ przypadek brzegowy: mpi: N niepodzielne przez K,,,,2,,,,,1
 "seq vs cuda double, blok=32, seed=1",sin,stratified,1000000,32,,1.9999805721,1.9999805721,0.0,1
 "seq vs cuda double, blok=256, seed=1",sin,stratified,1000000,256,,1.9999805721,1.9999805721,0.0,1
 "seq vs cuda double, blok=1024, seed=1",sin,stratified,1000000,1024,,1.9999805721,1.9999805721,0.0,1
-"seq vs cuda float, blok=32, seed=1",sin,stratified,1000000,32,,1.9999805721,1.9999805293,4.27999999885742e-08,1
-"seq vs cuda float, blok=256, seed=1",sin,stratified,1000000,256,,1.9999805721,1.99998053,4.209999993065594e-08,1
-"seq vs cuda float, blok=1024, seed=1",sin,stratified,1000000,1024,,1.9999805721,1.9999805299,4.219999993892998e-08,1
+"seq vs cuda float, blok=32, seed=1",sin,stratified,1000000,32,,1.9999805721,1.9999805302,4.1899999914107866e-08,1
+"seq vs cuda float, blok=256, seed=1",sin,stratified,1000000,256,,1.9999805721,1.9999805301,4.19999999223819e-08,1
+"seq vs cuda float, blok=1024, seed=1",sin,stratified,1000000,1024,,1.9999805721,1.9999805311,4.099999983964153e-08,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=1",sin,stratified,1000000,256,,1.9999805721,1.9999805721,0.0,1
 "seq vs cuda double, blok=32, seed=2",sin,stratified,1000000,32,,1.9998951336,1.9998951336,0.0,1
 "seq vs cuda double, blok=256, seed=2",sin,stratified,1000000,256,,1.9998951336,1.9998951336,0.0,1
 "seq vs cuda double, blok=1024, seed=2",sin,stratified,1000000,1024,,1.9998951336,1.9998951336,0.0,1
-"seq vs cuda float, blok=32, seed=2",sin,stratified,1000000,32,,1.9998951336,1.9998950926,4.099999983964153e-08,1
-"seq vs cuda float, blok=256, seed=2",sin,stratified,1000000,256,,1.9998951336,1.9998950915,4.209999993065594e-08,1
-"seq vs cuda float, blok=1024, seed=2",sin,stratified,1000000,1024,,1.9998951336,1.9998950921,4.149999988101172e-08,1
+"seq vs cuda float, blok=32, seed=2",sin,stratified,1000000,32,,1.9998951336,1.9998950911,4.249999996375209e-08,1
+"seq vs cuda float, blok=256, seed=2",sin,stratified,1000000,256,,1.9998951336,1.9998950911,4.249999996375209e-08,1
+"seq vs cuda float, blok=1024, seed=2",sin,stratified,1000000,1024,,1.9998951336,1.9998950911,4.249999996375209e-08,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=2",sin,stratified,1000000,256,,1.9998951336,1.9998951336,0.0,1
 "seq vs cuda double, blok=32, seed=1",poly,classic,10000,32,,10.0152464083,10.0152464083,0.0,1
 "seq vs cuda double, blok=256, seed=1",poly,classic,10000,256,,10.0152464083,10.0152464083,0.0,1
@@ -256,16 +256,16 @@ przypadek brzegowy: mpi: N niepodzielne przez K,,,,2,,,,,1
 "seq vs cuda double, blok=32, seed=1",poly,classic,1000000,32,,10.0013656715,10.0013656715,0.0,1
 "seq vs cuda double, blok=256, seed=1",poly,classic,1000000,256,,10.0013656715,10.0013656715,0.0,1
 "seq vs cuda double, blok=1024, seed=1",poly,classic,1000000,1024,,10.0013656715,10.0013656715,0.0,1
-"seq vs cuda float, blok=32, seed=1",poly,classic,1000000,32,,10.0013656715,10.0013656766,5.100000421975892e-09,1
-"seq vs cuda float, blok=256, seed=1",poly,classic,1000000,256,,10.0013656715,10.0013656766,5.100000421975892e-09,1
-"seq vs cuda float, blok=1024, seed=1",poly,classic,1000000,1024,,10.0013656715,10.0013656697,1.8000001489326678e-09,1
+"seq vs cuda float, blok=32, seed=1",poly,classic,1000000,32,,10.0013656715,10.001365671,5.000000413701855e-10,1
+"seq vs cuda float, blok=256, seed=1",poly,classic,1000000,256,,10.0013656715,10.001365671,5.000000413701855e-10,1
+"seq vs cuda float, blok=1024, seed=1",poly,classic,1000000,1024,,10.0013656715,10.0013656694,2.100000173754779e-09,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=1",poly,classic,1000000,256,,10.0013656715,10.0013656715,0.0,1
 "seq vs cuda double, blok=32, seed=2",poly,classic,1000000,32,,10.0016843154,10.0016843154,0.0,1
 "seq vs cuda double, blok=256, seed=2",poly,classic,1000000,256,,10.0016843154,10.0016843154,0.0,1
 "seq vs cuda double, blok=1024, seed=2",poly,classic,1000000,1024,,10.0016843154,10.0016843154,0.0,1
-"seq vs cuda float, blok=32, seed=2",poly,classic,1000000,32,,10.0016843154,10.0016843092,6.2000005129903e-09,1
-"seq vs cuda float, blok=256, seed=2",poly,classic,1000000,256,,10.0016843154,10.0016843092,6.2000005129903e-09,1
-"seq vs cuda float, blok=1024, seed=2",poly,classic,1000000,1024,,10.0016843154,10.001684322,6.599998769729609e-09,1
+"seq vs cuda float, blok=32, seed=2",poly,classic,1000000,32,,10.0016843154,10.0016843133,2.100000173754779e-09,1
+"seq vs cuda float, blok=256, seed=2",poly,classic,1000000,256,,10.0016843154,10.0016843133,2.100000173754779e-09,1
+"seq vs cuda float, blok=1024, seed=2",poly,classic,1000000,1024,,10.0016843154,10.0016843167,1.3000001075624823e-09,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=2",poly,classic,1000000,256,,10.0016843154,10.0016843154,0.0,1
 "seq vs cuda double, blok=32, seed=1",poly,stratified,10000,32,,10.0010725468,10.0010725468,0.0,1
 "seq vs cuda double, blok=256, seed=1",poly,stratified,10000,256,,10.0010725468,10.0010725468,0.0,1
@@ -284,16 +284,16 @@ przypadek brzegowy: mpi: N niepodzielne przez K,,,,2,,,,,1
 "seq vs cuda double, blok=32, seed=1",poly,stratified,1000000,32,,10.0000767142,10.0000767142,0.0,1
 "seq vs cuda double, blok=256, seed=1",poly,stratified,1000000,256,,10.0000767142,10.0000767142,0.0,1
 "seq vs cuda double, blok=1024, seed=1",poly,stratified,1000000,1024,,10.0000767142,10.0000767142,0.0,1
-"seq vs cuda float, blok=32, seed=1",poly,stratified,1000000,32,,10.0000767142,10.0000768053,9.110000043222044e-08,1
-"seq vs cuda float, blok=256, seed=1",poly,stratified,1000000,256,,10.0000767142,10.0000768027,8.850000021709548e-08,1
+"seq vs cuda float, blok=32, seed=1",poly,stratified,1000000,32,,10.0000767142,10.0000768062,9.199999873032993e-08,1
+"seq vs cuda float, blok=256, seed=1",poly,stratified,1000000,256,,10.0000767142,10.0000768099,9.569999903646931e-08,1
 "seq vs cuda float, blok=1024, seed=1",poly,stratified,1000000,1024,,10.0000767142,10.0000768076,9.339999884616645e-08,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=1",poly,stratified,1000000,256,,10.0000767142,10.0000767142,0.0,1
 "seq vs cuda double, blok=32, seed=2",poly,stratified,1000000,32,,10.0002134959,10.0002134959,0.0,1
 "seq vs cuda double, blok=256, seed=2",poly,stratified,1000000,256,,10.0002134959,10.0002134959,0.0,1
 "seq vs cuda double, blok=1024, seed=2",poly,stratified,1000000,1024,,10.0002134959,10.0002134959,0.0,1
-"seq vs cuda float, blok=32, seed=2",poly,stratified,1000000,32,,10.0002134959,10.0002135877,9.179999871378186e-08,1
-"seq vs cuda float, blok=256, seed=2",poly,stratified,1000000,256,,10.0002134959,10.0002135904,9.449999893718086e-08,1
-"seq vs cuda float, blok=1024, seed=2",poly,stratified,1000000,1024,,10.0002134959,10.0002135952,9.929999933433464e-08,1
+"seq vs cuda float, blok=32, seed=2",poly,stratified,1000000,32,,10.0002134959,10.0002135902,9.429999892063279e-08,1
+"seq vs cuda float, blok=256, seed=2",poly,stratified,1000000,256,,10.0002134959,10.0002135877,9.179999871378186e-08,1
+"seq vs cuda float, blok=1024, seed=2",poly,stratified,1000000,1024,,10.0002134959,10.0002135938,9.789999921849812e-08,1
 "seq vs cuda double, blok=256, 1 blok na warstwę, seed=2",poly,stratified,1000000,256,,10.0002134959,10.0002134959,0.0,1
 przypadek brzegowy: cuda: blok 100 (nie potęga dwójki),,,,,,,,,1
 przypadek brzegowy: cuda: nieznana precyzja,,,,,,,,,1

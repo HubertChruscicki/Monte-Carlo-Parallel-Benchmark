@@ -13,6 +13,13 @@ python3 scripts/run_experiments.py
 
 Skrypt sam kompiluje programy (`make`, `make mpi`, `make cuda`), sprawdza poprawność, wykonuje wszystkie przebiegi OpenMP, MPI i CUDA, zapisuje wyniki do `data/` i wykresy do `plots/`. Nie trzeba nic kompilować ręcznie.
 
+Same wykresy można przerysować z gotowych danych, bez ponownych pomiarów (działa też w Windows):
+
+```bash
+python3 scripts/make_plots.py                       # data/ -> plots/
+python3 scripts/make_plots.py --data-dir data_test --plots-dir plots_test
+```
+
 ## Opcje skryptu (siatka wątków, N, ziarna)
 
 Bez opcji skrypt robi pełną domyślną konfigurację. Siatkę można zmienić z wiersza poleceń, bez edycji kodu:
@@ -35,7 +42,7 @@ python3 scripts/run_experiments.py --threads 1,2,4,6,8,12,16,24,32 --omp-wait-po
 - `--skip-mpi`: pomija wersję MPI (np. na komputerze bez Open MPI).
 - `--cuda-samples`: siatka N dla GPU (domyślnie siatka CPU plus 10⁸ i 10⁹). `--cuda-blocks`: rozmiary bloku badane przy największym N (domyślnie 32, 64, 128, 256, 512, 1024). `--skip-cuda`: pomija wersję CUDA.
 - `--omp-wait-policy passive`: ustawia `OMP_WAIT_POLICY` dla uruchomień. Przy p równym liczbie wątków logicznych domyślne oczekiwanie aktywne potrafi wydłużyć czas kilkukrotnie (zapaść S(p)); `passive` to usuwa. Zapisywane w `system_info.txt`.
-- Wykresy przyspieszenia, efektywności i podziału kosztu używają największego N z siatki i p nieprzekraczających liczby wątków logicznych; większe p to oversubscription.
+- Wykresy przyspieszenia i podziału kosztu używają największego N z siatki i p nieprzekraczających liczby wątków logicznych; większe p to oversubscription.
 
 ## Wymagania (jednorazowo)
 
@@ -106,9 +113,8 @@ make cuda
 - `data/summary.csv`: mediana i rozrzut czasu, mediana błędu, pokrycie przedziałów ufności
 - `data/cost_breakdown.csv`, `data/time_to_eps.csv`, `data/reference_check.csv`, `data/system_info.txt`
 - `data/mpi_raw_results.csv`, `data/mpi_summary.csv`: to samo dla MPI (kolumna `processes` = liczba procesów); testy MPI są w `reference_check.csv` (tam kolumna `threads` oznacza liczbę procesów)
-- wykresy `speedup_*` i `efficiency_*` pokazują OpenMP i MPI razem
-- `data/cuda_raw_results.csv`, `data/cuda_summary.csv`, `data/cuda_cost_breakdown.csv`: wyniki GPU; testy GPU w `reference_check.csv` (kolumna `threads` = rozmiar bloku); wykresy `gpu_*`
-- `plots/`: wykresy oraz `plots/README.md` z opisem, jak je czytać
+- `data/cuda_raw_results.csv`, `data/cuda_summary.csv`, `data/cuda_cost_breakdown.csv`: wyniki GPU; testy GPU w `reference_check.csv` (kolumna `threads` = rozmiar bloku)
+- `plots/`: 8 wykresów (osobno dla sin i wielomianu), ponumerowanych w kolejności czytania, oraz ich opis: `plots/README.md` i ten sam opis w jednym pliku `plots/wykresy.html` (z wbudowanymi obrazkami, do otwarcia w przeglądarce). Opisy zawierają wnioski z liczbami policzonymi z danych. Rysuje je `scripts/make_plots.py`.
 
 ## Uwagi
 

@@ -1,105 +1,286 @@
-# Wykresy: jak je czytać
+# Wykresy z opisami: AMD Ryzen 9 9900X 12-Core Processor + NVIDIA GeForce RTX 5070
 
-Wszystkie wykresy i tabele generuje `scripts/run_experiments.py` z plików w `data/`.
-Konfiguracja sprzętu: `data/system_info.txt`.
-Dane MPI: `data/mpi_raw_results.csv` i `data/mpi_summary.csv` (kolumna `processes` to liczba procesów MPI).
-Dane GPU: `data/cuda_raw_results.csv`, `data/cuda_summary.csv`, `data/cuda_cost_breakdown.csv`.
+Plik generuje `scripts/make_plots.py` z danych w `data/` (uruchamiany na końcu `run_experiments.py`). To samo w jednym pliku do otwarcia w przeglądarce: `wykresy.html`.
 
-## Parametry eksperymentu
+## Projekt w skrócie
 
-- Funkcje: sin(x) na [0, π] (wynik dokładny 2), 3(x-1)²+4 na [0, 2] (wynik dokładny 10).
-- Metody: klasyczna (jedna warstwa) i warstwowa (K = 10 warstw).
-- Liczba próbek N: 10 000, 100 000, 1 000 000, 10 000 000. Te same N dla obu metod.
-- Liczba wątków p: 1, 2, 4, 8, 16, 32. Wątków logicznych jest 16; wartości powyżej są oversubscription i nie są na wykresach przyspieszenia.
-- Rozmiar partii: 10 000 próbek. Partie są rozdzielane między wątki, więc przy N mniejszym niż p × rozmiar partii nie wszystkie wątki mają pracę. Dane dla małych N i dużych p nie pokazują wtedy prawdziwego skalowania; wykresy przyspieszenia używają największego N z siatki (N = 10⁷).
-- Ziarna: 20 na konfigurację. Przed każdą konfiguracją jedno uruchomienie rozgrzewkowe, którego wynik nie trafia do danych.
-- Czas rdzenia: pętla próbkowania w C (losowanie, f(x), sumy partii). Pula wątków OpenMP jest tworzona przed startem pomiaru (pusta sekcja równoległa), więc czas rdzenia nie zawiera tworzenia wątków. Czas pełny: całe uruchomienie programu mierzone w Pythonie.
-- Procesy MPI: 1, 2, 4, 8, 16. Jeden wątek na proces, uruchomienie `mpirun --use-hwthread-cpus -np p`. Wszystkie procesy działają na jednym komputerze, więc jest to MPI lokalne, a nie pomiar skalowalności klastra.
-- W MPI czas rdzenia to najdłuższe obliczenia lokalne spośród procesów, a czas agregacji to `MPI_Reduce` i scalanie. Czas pełny MPI zawiera też start `mpirun`.
-- GPU (CUDA): precyzje double i float (sumy zawsze w double), N: 10 000, 100 000, 1 000 000, 10 000 000, 100 000 000, 1 000 000 000, domyślny blok 256 wątków, rozmiary bloku badane przy N = 10⁹: 32, 64, 128, 256, 512, 1024. Liczba bloków dobierana automatycznie (jedna pełna fala na karcie).
-- Na GPU czas rdzenia to czas kernela (zdarzenia CUDA, po synchronizacji), czas agregacji to kopiowanie sum bloków na CPU i scalanie, a `time_full_sec` obejmuje też przydział i zwolnienie pamięci. Przed pomiarem: utworzenie kontekstu CUDA i jedno uruchomienie rozgrzewkowe kernela.
-- Punkt na wykresie to mediana z 20 ziaren. Słupki błędów to rozstęp międzykwartylowy: od kwartyla 1 (Q1) do kwartyla 3 (Q3).
+Liczymy całkę metodą Monte Carlo: losujemy N punktów x z przedziału, liczymy dla nich f(x),
+a średnią mnożymy przez długość przedziału. Im więcej punktów, tym dokładniejszy wynik, ale
+tym dłużej to trwa. Dlatego to samo zadanie liczymy w kilku wersjach równoległych i mierzymy,
+jak szybko i jak dokładnie liczy każda z nich.
+
+**Pojęcia używane na wykresach**
+
+- **N** – liczba losowych punktów (próbek).
+- **Metoda klasyczna** – punkty losowane z całego przedziału.
+  **Metoda warstwowa** – przedział dzielony na 10 równych części (warstw), w każdej tyle
+  samo punktów; punkty rozkładają się równomierniej, więc błąd jest mniejszy.
+- **Błąd** – |wynik − dokładna wartość|. Dokładne wartości znamy (2 i 10), więc możemy
+  sprawdzić, o ile Monte Carlo się myli.
+- **Przedział ufności 95%** – zakres, który program podaje razem z wynikiem, licząc go tylko
+  z wylosowanych punktów (wynik ± 1,96 × błąd standardowy).
+- **Przebieg / ziarno** – jedno uruchomienie z innym ziarnem losowania. Każdą konfigurację
+  uruchamiamy 20 razy i pokazujemy medianę (wartość typową).
+- **Wersje**: 1 rdzeń CPU (punkt odniesienia), OpenMP (wątki ze wspólną pamięcią),
+  MPI (osobne procesy, które na końcu sumują wyniki), GPU (CUDA, karta graficzna;
+  double = pełna precyzja, float = mniejsza).
+- **Czas obliczeń** – czas samej pętli losowania i liczenia, bez uruchamiania programu.
+
+**Sprzęt i ustawienia tego pomiaru**
+
+- Procesor: AMD Ryzen 9 9900X 12-Core Processor (12 rdzeni fizycznych, 24 wątków logicznych).
+- Karta graficzna: NVIDIA GeForce RTX 5070.
+- N: 10 tys., 100 tys., 1 mln, 10 mln; wątki OpenMP: 1, 2, 4, 8, 16, 24; procesy MPI: 1, 2, 4, 8, 12, 16, 24.
+- Data pomiarów: 2026-12-12 16:23:52. Szczegółowe liczby: pliki CSV w `data/`.
 
 ## Wykresy
 
-### `speedup_<funkcja>.png`: przyspieszenie
+### 1. Im więcej losowych punktów, tym dokładniejszy wynik
 
-- Pytanie: ile razy szybciej działa program przy p wątkach (OpenMP) albo p procesach (MPI) niż przy jednym.
-- Oś pozioma: liczba wątków albo procesów p (skala liniowa).
-- Oś pionowa: przyspieszenie S(p) = T(1) / T(p), skala liniowa. T to mediana czasu rdzenia dla N = 10⁷.
-- Linie: OpenMP (linia ciągła, kółka) i MPI (linia przerywana, kwadraty), osobno dla każdej metody; kolor oznacza metodę. Każda linia liczona względem własnego T(1), czyli czasu tej samej metody i tej samej implementacji przy p = 1.
-- Linia kropkowana: wynik idealny S(p) = p.
-- Słupki: zakres Q1-Q3 czasu przeliczony na S.
-- Jak czytać: im bliżej linii przerywanej, tym lepsze skalowanie. Płaski przebieg oznacza, że kolejne wątki nie dają zysku.
+**Pytanie:** Jak błąd wyniku zależy od liczby losowych punktów N i czy metoda warstwowa jest dokładniejsza od klasycznej?
 
-### `efficiency_<funkcja>.png`: efektywność
+**Jak czytać:**
 
-- Pytanie: jaka część idealnego przyspieszenia jest wykorzystywana.
-- Oś pozioma: liczba wątków p. Oś pionowa: efektywność E(p) = S(p) / p, od 0 do 1.
-- Linie jak na wykresie przyspieszenia. Linia kropkowana: E(p) = 1, czyli wykorzystanie idealne.
-- Uwaga: powyżej liczby rdzeni fizycznych wątki/procesy dzielą rdzenie (SMT), więc spadek E(p) jest tam oczekiwany.
-- Jak czytać: spadek krzywej oznacza narzut, np. synchronizację, dzielenie rdzeni fizycznych przez wątki logiczne albo koszt przydziału pracy.
+- Obie osie są logarytmiczne: każda kreska to 10× więcej (lub mniej).
+- Kropki to pojedyncze przebiegi – widać, że wynik Monte Carlo jest losowy. Linia to wartość typowa (mediana).
+- Szara przerywana linia to teoria: błąd maleje jak 1/√N. Jeśli linie danych biegną do niej równolegle, metoda działa zgodnie z teorią.
+- Niższa linia = dokładniejsza metoda przy tej samej liczbie punktów.
 
-### `time_to_eps_<funkcja>.png`: czas do zadanej dokładności
+#### sin(x) na przedziale [0, π]
 
-- Pytanie: ile czasu potrzeba, żeby osiągnąć zadany błąd ε.
-- Oś pozioma: docelowy błąd ε, skala logarytmiczna. W prawo rośnie dopuszczalny błąd, w lewo rośnie wymagana dokładność.
-- Oś pionowa: czas rdzenia w sekundach, skala logarytmiczna.
-- Każdy punkt: najmniejsze N z siatki, dla którego mediana błędu jest nie większa niż ε. Czas to mediana czasu dla tego N.
-- Brak punktu oznacza, że na siatce N nie osiągnięto ε.
-- Wykres dla p = 1, żeby porównywać metody bez wpływu równoległości.
-- Jak czytać: niżej oznacza szybciej przy tej samej dokładności.
+![Im więcej losowych punktów, tym dokładniejszy wynik](01_blad_a_liczba_punktow_sin.png)
 
-### `error_vs_n_<funkcja>.png`: błąd vs liczba próbek
+**Co widać:**
 
-- Pytanie: jak błąd maleje wraz z liczbą próbek.
-- Oś pozioma: N, skala logarytmiczna. Oś pionowa: mediana błędu bezwzględnego |estymata - dokładna|, skala logarytmiczna.
-- Słupki: Q1-Q3 błędu z ziaren.
-- Jak czytać: dla metody klasycznej błąd maleje około √10 ≈ 3,2 razy na każdą dekadę N. Niższa linia oznacza dokładniejszą metodę przy tym samym N.
+- Metoda klasyczna: błąd maleje mniej więcej jak N^−0,55 (teoria: N^−0,5); od 0,0092 przy 10 tys. do 0,00020 przy 10 mln punktów.
+- Metoda warstwowa: błąd maleje mniej więcej jak N^−0,49 (teoria: N^−0,5); od 0,0011 przy 10 tys. do 0,000044 przy 10 mln punktów.
+- Metoda warstwowa ma ok. 4,8× mniejszy błąd standardowy przy tym samym N, czyli tę samą dokładność osiąga przy ok. 23× mniejszej liczbie punktów (błąd ~ 1/√N).
 
-### `ci_coverage_<funkcja>.png`: pokrycie przedziałów ufności
+#### 3(x−1)² + 4 na przedziale [0, 2]
 
-- Pytanie: czy przedziały ufności 95% rzeczywiście zawierają wynik dokładny.
-- Oś pozioma: N, skala logarytmiczna. Oś pionowa: udział przedziałów zawierających wynik dokładny, od 0 do 1.
-- Linia przerywana: oczekiwane pokrycie 0,95.
-- Przy 20 ziarnach udział zmienia się skokowo co 1/20 ≈ 0,05.
-- Jak czytać: wartości blisko 0,95 oznaczają, że przedziały zachowują się zgodnie z teorią.
+![Im więcej losowych punktów, tym dokładniejszy wynik](01_blad_a_liczba_punktow_poly.png)
 
-### `cost_breakdown_<funkcja>.png`: podział kosztu
+**Co widać:**
 
-- Pytanie: z czego składa się czas działania.
-- Słupki: cztery konfiguracje (metoda i p) dla N = 10⁷. Pod etykietą podano całkowity czas T.
-- Części słupka:
-  - RNG: czas samego losowania (tryb `--timing rng`).
-  - f(x): różnica czasu pełnego i czasu RNG.
-  - agregacja: czas scalania partii, estymaty i wariancji.
-- Jak czytać: duży udział RNG oznacza, że generator jest wąskim gardłem. Duży udział f(x) oznacza, że koszt leży w funkcji podcałkowej.
-- Uwaga: część „RNG” zawiera też narzut pętli i partii, bo tryb RNG przechodzi tę samą strukturę.
-- Agregacja trwa rzędu mikrosekund, czyli poniżej 0,01 % całego czasu. Na wykresie jest więc niewidoczna; jest w legendzie dla kompletności.
+- Metoda klasyczna: błąd maleje mniej więcej jak N^−0,57 (teoria: N^−0,5); od 0,018 przy 10 tys. do 0,00034 przy 10 mln punktów.
+- Metoda warstwowa: błąd maleje mniej więcej jak N^−0,47 (teoria: N^−0,5); od 0,0022 przy 10 tys. do 0,000097 przy 10 mln punktów.
+- Metoda warstwowa ma ok. 4,5× mniejszy błąd standardowy przy tym samym N, czyli tę samą dokładność osiąga przy ok. 20× mniejszej liczbie punktów (błąd ~ 1/√N).
 
-### `gpu_throughput_<funkcja>.png`: przepustowość GPU
+### 2. Czy program sam wie, jak bardzo może się mylić?
 
-- Pytanie: ile próbek na sekundę liczy GPU i jak to zależy od N.
-- Oś pozioma: N, skala logarytmiczna. Oś pionowa: próbki/s liczone z czasu kernela, skala logarytmiczna.
-- Linie: GPU double (ciągła, kółka) i float (przerywana, kwadraty), kolor oznacza metodę. Szara linia kropkowana: CPU OpenMP przy największym p, dla porównania.
-- Jak czytać: przy małym N GPU nie ma dość pracy i przepustowość rośnie z N; płaski przebieg oznacza, że karta jest w pełni wykorzystana.
+**Pytanie:** Czy przedział ufności 95%, który program liczy bez znajomości dokładnej wartości, naprawdę ją obejmuje w ok. 95% przypadków?
 
-### `gpu_block_size_<funkcja>.png`: wpływ rozmiaru bloku
+**Jak czytać:**
 
-- Pytanie: jak liczba wątków w bloku wpływa na czas kernela.
-- Oś pozioma: rozmiar bloku (32 do 1024), skala logarytmiczna. Oś pionowa: czas kernela w ms, skala logarytmiczna. Słupki: Q1-Q3.
-- Jak czytać: niżej oznacza szybciej. Zbyt małe bloki źle wykorzystują multiprocesory, zbyt duże wydłużają redukcję w bloku.
+- Każdy poziomy odcinek to jeden przebieg: kółko = wynik, odcinek = przedział 95%.
+- Czarna przerywana linia to dokładna wartość całki (znamy ją: 2 dla sin, 10 dla wielomianu).
+- Odcinek przecinający linię = przedział trafił. Czerwony = chybił. Przy 95% powinien chybiać mniej więcej 1 na 20.
+- Szerokość odcinków pokazuje niepewność: węższe = dokładniejsza metoda.
 
-### `gpu_cost_breakdown_<funkcja>.png`: podział kosztu na GPU
+#### sin(x) na przedziale [0, π]
 
-- Pytanie: ile czasu GPU zajmuje generator liczb losowych, a ile funkcja podcałkowa.
-- RNG: czas kernela w trybie `--timing rng` (tylko losowanie). f(x): różnica czasu pełnego i RNG. Kopiowanie i scalanie: przeniesienie sum bloków na CPU i estymata.
-- Jak czytać: porównanie double i float pokazuje, ile kosztuje arytmetyka 64-bitowa na karcie do gier.
+![Czy program sam wie, jak bardzo może się mylić?](02_przedzial_ufnosci_sin.png)
 
-### `gpu_vs_cpu_<funkcja>.png`: CPU vs GPU
+**Co widać:**
 
-- Pytanie: jak najlepsze wersje wypadają względem jednego wątku CPU.
-- Słupki: czas rdzenia (skala logarytmiczna) dla CPU 1 wątek, najlepszego OpenMP, najlepszego MPI i GPU w obu precyzjach, przy tym samym N i tej samej metodzie.
-- Nad słupkiem: S = T(CPU 1 wątek) / T. Referencją jest zawsze CPU, 1 wątek, ta sama metoda.
-- Zakres mierzonych operacji jest ten sam (losowanie, f(x), sumy). GPU float ma niższą precyzję, więc nie jest porównaniem tej samej jakości; porównanie tej samej jakości to GPU double.
-- Czas pełny (z uruchomieniem programu i kontekstem CUDA) jest w `cuda_summary.csv` (`median_time_wall_sec`) i dla tak krótkich obliczeń jest wielokrotnie dłuższy niż czas rdzenia.
+- Łącznie dla wszystkich N (10 tys.–10 mln) przedział obejmuje dokładną wartość: klasyczne 79/80 (99%), warstwowe 75/80 (94%). Oczekiwane: ok. 95%. Przy 20 przebiegach na N pojedyncza wartość skacze co 5 punktów procentowych, dlatego liczymy łącznie.
+- Przy N = 1 mln przedział warstwowy jest ok. 4,8× węższy niż klasyczny: program słusznie „wie”, że jest dokładniejszy.
+
+#### 3(x−1)² + 4 na przedziale [0, 2]
+
+![Czy program sam wie, jak bardzo może się mylić?](02_przedzial_ufnosci_poly.png)
+
+**Co widać:**
+
+- Łącznie dla wszystkich N (10 tys.–10 mln) przedział obejmuje dokładną wartość: klasyczne 78/80 (98%), warstwowe 75/80 (94%). Oczekiwane: ok. 95%. Przy 20 przebiegach na N pojedyncza wartość skacze co 5 punktów procentowych, dlatego liczymy łącznie.
+- Przy N = 1 mln przedział warstwowy jest ok. 4,5× węższy niż klasyczny: program słusznie „wie”, że jest dokładniejszy.
+
+### 3. Ile razy szybciej, gdy liczy więcej rdzeni?
+
+**Pytanie:** Jak dobrze obliczenia skalują się na wiele rdzeni CPU w OpenMP (wątki) i MPI (procesy)?
+
+**Jak czytać:**
+
+- Przyspieszenie = czas na 1 rdzeniu / czas na p rdzeniach. Kropkowana linia to ideał (2 rdzenie = 2× szybciej).
+- Procent przy ostatnim punkcie to efektywność: jaka część ideału została osiągnięta.
+- Szare tło: wątków jest więcej niż rdzeni fizycznych, dwa wątki dzielą jeden rdzeń (SMT), więc dalszy zysk jest mały.
+- OpenMP i MPI liczą to samo; różnią się tym, czy pracownicy mają wspólną pamięć (OpenMP), czy wymieniają wyniki komunikatami (MPI).
+
+#### sin(x) na przedziale [0, π]
+
+![Ile razy szybciej, gdy liczy więcej rdzeni?](03_przyspieszenie_sin.png)
+
+**Co widać:**
+
+- OpenMP, metoda klasyczna: 13× szybciej przy p = 24 (efektywność 55%).
+- MPI, metoda klasyczna: 15× szybciej przy p = 24 (efektywność 64%); przy p = 12 (rdzenie fizyczne) 9,1× (76%).
+- OpenMP, metoda warstwowa: 9,2× szybciej przy p = 24 (efektywność 38%).
+- MPI, metoda warstwowa: 11× szybciej przy p = 24 (efektywność 47%); przy p = 12 (rdzenie fizyczne) 7,7× (64%).
+
+#### 3(x−1)² + 4 na przedziale [0, 2]
+
+![Ile razy szybciej, gdy liczy więcej rdzeni?](03_przyspieszenie_poly.png)
+
+**Co widać:**
+
+- OpenMP, metoda klasyczna: 5,2× szybciej przy p = 24 (efektywność 22%).
+- MPI, metoda klasyczna: 10× szybciej przy p = 24 (efektywność 44%); przy p = 12 (rdzenie fizyczne) 6,5× (54%).
+- OpenMP, metoda warstwowa: 5,8× szybciej przy p = 24 (efektywność 24%).
+- MPI, metoda warstwowa: 11× szybciej przy p = 24 (efektywność 46%); przy p = 12 (rdzenie fizyczne) 9,0× (75%).
+
+### 4. Która wersja najszybciej daje dokładny wynik?
+
+**Pytanie:** Ile czasu trzeba, żeby osiągnąć zadany błąd – czyli główne pytanie tematu „Monte Carlo z kontrolą dokładności”.
+
+**Jak czytać:**
+
+- Oś pozioma to czas, pionowa to błąd. Lewy dolny róg = szybko i dokładnie.
+- Kolejne punkty na linii to coraz większe N: błąd spada, czas rośnie.
+- Żeby porównać wersje przy tej samej dokładności, poprowadź w myślach poziomą linię i sprawdź, która linia przetnie ją najbardziej z lewej.
+- Przerywana szara = metoda klasyczna na 1 rdzeniu, czyli punkt wyjścia.
+
+#### sin(x) na przedziale [0, π]
+
+![Która wersja najszybciej daje dokładny wynik?](04_dokladnosc_a_czas_sin.png)
+
+**Co widać:**
+
+- Błąd ≤ 0,00020 (tyle osiąga metoda klasyczna na 1 rdzeniu przy 10 mln punktów) – najkrótszy czas na siatce N: klasyczne, 1 rdzeń CPU: 132 ms (N = 10 mln); warstwowe, 1 rdzeń CPU: 7,9 ms (N = 1 mln); warstwowe, OpenMP 24 wątków: 2,79 ms (N = 1 mln); warstwowe, MPI 24 procesów: 778 µs (N = 1 mln); warstwowe, GPU (double): 125 µs (N = 1 mln).
+- Lepsza metoda (warstwowa) i równoległość sumują się: pierwsza zmniejsza potrzebne N, druga skraca czas dla danego N.
+- Przy małym N MPI jest dużo szybsze od OpenMP (N = 10 tys.: 23,9 µs wobec 1,88 ms), bo nie ma stałego narzutu budzenia wątków. Czas MPI nie obejmuje jednak startu procesów (mpirun), który trwa ok. 0,2–0,4 s, więc przy jednorazowym małym zadaniu MPI i tak byłoby wolniejsze.
+
+#### 3(x−1)² + 4 na przedziale [0, 2]
+
+![Która wersja najszybciej daje dokładny wynik?](04_dokladnosc_a_czas_poly.png)
+
+**Co widać:**
+
+- Błąd ≤ 0,00034 (tyle osiąga metoda klasyczna na 1 rdzeniu przy 10 mln punktów) – najkrótszy czas na siatce N: klasyczne, 1 rdzeń CPU: 23,2 ms (N = 10 mln); warstwowe, 1 rdzeń CPU: 2,3 ms (N = 1 mln); warstwowe, OpenMP 24 wątków: 2,27 ms (N = 1 mln); warstwowe, MPI 24 procesów: 243 µs (N = 1 mln); warstwowe, GPU (double): 55,3 µs (N = 1 mln).
+- Lepsza metoda (warstwowa) i równoległość sumują się: pierwsza zmniejsza potrzebne N, druga skraca czas dla danego N.
+- Przy małym N MPI jest dużo szybsze od OpenMP (N = 10 tys.: 4,17 µs wobec 1,89 ms), bo nie ma stałego narzutu budzenia wątków. Czas MPI nie obejmuje jednak startu procesów (mpirun), który trwa ok. 0,2–0,4 s, więc przy jednorazowym małym zadaniu MPI i tak byłoby wolniejsze.
+
+### 5. Porównanie wszystkich wersji
+
+**Pytanie:** Ile dają poszczególne wersje (OpenMP, MPI, GPU) w porównaniu z jednym rdzeniem CPU przy tej samej liczbie punktów?
+
+**Jak czytać:**
+
+- Pasek = czas obliczeń; skala jest logarytmiczna, bo różnice sięgają ponad 100×.
+- Liczba z prawej: ile razy szybciej niż 1 rdzeń CPU tej samej metody.
+- GPU double liczy z tą samą precyzją co CPU. GPU float jest szybszy, ale liczy na liczbach o mniejszej precyzji.
+
+#### sin(x) na przedziale [0, π]
+
+![Porównanie wszystkich wersji](05_porownanie_wersji_sin.png)
+
+**Co widać:**
+
+- Metoda klasyczna – 1 rdzeń CPU: 132 ms; OpenMP, 24 wątków: 10,1 ms (13×); MPI, 24 procesów: 8,28 ms (16×); GPU (double): 1,11 ms (119×); GPU (float, mniej cyfr): 209 µs (631×).
+- Metoda warstwowa – 1 rdzeń CPU: 79,2 ms; OpenMP, 24 wątków: 8,59 ms (9,2×); MPI, 24 procesów: 7,05 ms (11×); GPU (double): 1,15 ms (69×); GPU (float, mniej cyfr): 215 µs (367×).
+
+#### 3(x−1)² + 4 na przedziale [0, 2]
+
+![Porównanie wszystkich wersji](05_porownanie_wersji_poly.png)
+
+**Co widać:**
+
+- Metoda klasyczna – 1 rdzeń CPU: 23,2 ms; OpenMP, 8 wątków: 3,86 ms (6,0×); MPI, 24 procesów: 2,14 ms (11×); GPU (double): 426 µs (54×); GPU (float, mniej cyfr): 210 µs (110×).
+- Metoda warstwowa – 1 rdzeń CPU: 23,1 ms; OpenMP, 8 wątków: 3,89 ms (5,9×); MPI, 24 procesów: 2,1 ms (11×); GPU (double): 436 µs (53×); GPU (float, mniej cyfr): 215 µs (107×).
+
+### 6. Na co idzie czas obliczeń?
+
+**Pytanie:** Co jest droższe: losowanie punktów czy liczenie wartości funkcji?
+
+**Jak czytać:**
+
+- Każdy pasek to 100% czasu jednej wersji.
+- Turkusowe = generator liczb losowych, piaskowe = liczenie f(x).
+- Czas f(x) jest różnicą dwóch pomiarów (pełny przebieg minus przebieg, który tylko losuje), więc to przybliżenie.
+
+#### sin(x) na przedziale [0, π]
+
+![Na co idzie czas obliczeń?](06_na_co_idzie_czas_sin.png)
+
+**Co widać:**
+
+- CPU 1 rdzeń, klasyczne (N = 10 mln): losowanie 18%, f(x) 82% (łącznie 132 ms).
+- CPU 1 rdzeń, warstwowe (N = 10 mln): losowanie 28%, f(x) 72% (łącznie 79,2 ms).
+- GPU double, klasyczne (N = 1 mld): losowanie 22%, f(x) 78% (łącznie 111 ms).
+- GPU float, klasyczne (N = 1 mld): losowanie 100%, f(x) 0% (łącznie 20 ms) – czas f(x) mieści się w niedokładności pomiaru.
+
+#### 3(x−1)² + 4 na przedziale [0, 2]
+
+![Na co idzie czas obliczeń?](06_na_co_idzie_czas_poly.png)
+
+**Co widać:**
+
+- CPU 1 rdzeń, klasyczne (N = 10 mln): losowanie 95%, f(x) 5% (łącznie 23,2 ms).
+- CPU 1 rdzeń, warstwowe (N = 10 mln): losowanie 97%, f(x) 3% (łącznie 23,1 ms).
+- GPU double, klasyczne (N = 1 mld): losowanie 60%, f(x) 40% (łącznie 41,5 ms).
+- GPU float, klasyczne (N = 1 mld): losowanie 100%, f(x) 0% (łącznie 20 ms) – czas f(x) mieści się w niedokładności pomiaru.
+
+### 7. GPU potrzebuje dużo pracy, żeby się rozpędzić
+
+**Pytanie:** Od jakiej wielkości zadania opłaca się karta graficzna?
+
+**Jak czytać:**
+
+- Przepustowość = ile punktów na sekundę; wyżej = lepiej.
+- Rosnąca linia: sprzęt ma jeszcze wolne zasoby. Płaska: sprzęt jest w pełni zajęty.
+- GPU ma tysiące prostych rdzeni, więc potrzebuje dużo większego N niż CPU, żeby wszystkie miały pracę.
+
+#### sin(x) na przedziale [0, π]
+
+![GPU potrzebuje dużo pracy, żeby się rozpędzić](07_gpu_a_wielkosc_zadania_sin.png)
+
+**Co widać:**
+
+- GPU (float): 80% swojego maksimum osiąga przy N = 10 mln, maksimum to ok. 50,3 mld punktów/s.
+- GPU (double): 80% swojego maksimum osiąga przy N = 1 mln, maksimum to ok. 9,03 mld punktów/s.
+- CPU, OpenMP 24 wątków: 80% swojego maksimum osiąga przy N = 10 mln, maksimum to ok. 995 mln punktów/s.
+- CPU, MPI 24 procesów: 80% swojego maksimum osiąga przy N = 1 mln, maksimum to ok. 1,21 mld punktów/s.
+- CPU, 1 rdzeń: 80% swojego maksimum osiąga przy N = 10 tys., maksimum to ok. 76,6 mln punktów/s.
+
+#### 3(x−1)² + 4 na przedziale [0, 2]
+
+![GPU potrzebuje dużo pracy, żeby się rozpędzić](07_gpu_a_wielkosc_zadania_poly.png)
+
+**Co widać:**
+
+- GPU (float): 80% swojego maksimum osiąga przy N = 10 mln, maksimum to ok. 50,4 mld punktów/s.
+- GPU (double): 80% swojego maksimum osiąga przy N = 10 mln, maksimum to ok. 24,2 mld punktów/s.
+- CPU, OpenMP 24 wątków: 80% swojego maksimum osiąga przy N = 10 mln, maksimum to ok. 2,25 mld punktów/s.
+- CPU, MPI 24 procesów: 80% swojego maksimum osiąga przy N = 1 mln, maksimum to ok. 4,68 mld punktów/s.
+- CPU, 1 rdzeń: 80% swojego maksimum osiąga przy N = 10 tys., maksimum to ok. 447 mln punktów/s.
+
+### 8. Czy ustawienie GPU (rozmiar bloku) ma znaczenie?
+
+**Pytanie:** Jak liczba wątków w bloku GPU wpływa na czas obliczeń?
+
+**Jak czytać:**
+
+- Wartość 1,0 = najlepszy rozmiar bloku dla danej wersji; 1,5 = o połowę wolniej.
+- Płaska linia oznacza, że rozmiar bloku nie ma znaczenia.
+- W metodzie warstwowej każda warstwa ma osobne bloki, więc przy dużych blokach może być ich mniej niż multiprocesorów karty i część karty stoi.
+
+#### sin(x) na przedziale [0, π]
+
+![Czy ustawienie GPU (rozmiar bloku) ma znaczenie?](08_gpu_rozmiar_bloku_sin.png)
+
+**Co widać:**
+
+- Klasyczne, double: rozmiar bloku praktycznie bez znaczenia (różnica poniżej 5%, czas ok. 110 ms).
+- Klasyczne, float: rozmiar bloku praktycznie bez znaczenia (różnica poniżej 5%, czas ok. 19,9 ms).
+- Warstwowe, double: najlepszy blok 32 (111 ms), najgorszy 1024 (1,2× wolniej).
+- Warstwowe, float: najlepszy blok 64 (20,1 ms), najgorszy 1024 (1,2× wolniej).
+
+#### 3(x−1)² + 4 na przedziale [0, 2]
+
+![Czy ustawienie GPU (rozmiar bloku) ma znaczenie?](08_gpu_rozmiar_bloku_poly.png)
+
+**Co widać:**
+
+- Klasyczne, double: rozmiar bloku praktycznie bez znaczenia (różnica poniżej 5%, czas ok. 41,3 ms).
+- Klasyczne, float: rozmiar bloku praktycznie bez znaczenia (różnica poniżej 5%, czas ok. 19,9 ms).
+- Warstwowe, double: najlepszy blok 32 (41,6 ms), najgorszy 1024 (1,2× wolniej).
+- Warstwowe, float: najlepszy blok 64 (20,1 ms), najgorszy 1024 (1,2× wolniej).

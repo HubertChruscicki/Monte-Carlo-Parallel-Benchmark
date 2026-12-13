@@ -6,25 +6,30 @@ w `scripts/run_experiments.py`. Zostało domknięcie eksperymentów, pomiar koń
 
 ## 1. Przed pomiarem końcowym (zmieniają to, co mierzy skrypt)
 
-- [ ] **Czas do zadanej dokładności dla wszystkich wersji.** To główny cel tematu (PDF). Obecny
-  wykres `time_to_eps_*` pokazuje tylko CPU na 1 wątku i zgrubną siatkę 4 wartości N. Dodać GPU
-  (double, float) i najlepsze CPU (OpenMP, MPI). Do wyboru sposób liczenia: gęstsza siatka N
-  z medianą błędu (rozszerzenie obecnego) albo reguła kończenia oparta na dokładności
-  (losowanie partiami, aż 1,96·SE < ε).
-- [ ] **Wykres próbek/s dla CPU** (OpenMP, MPI). PDF wymaga próbek/s; dla GPU wykres już jest
-  (`gpu_throughput_*`), dla CPU liczby są tylko w CSV.
+- [ ] **Czas do zadanej dokładności dla wszystkich wersji.** To główny cel tematu (PDF). Wykres
+  `04_dokladnosc_a_czas_*` (błąd vs czas) pokazuje już CPU 1 rdzeń, OpenMP i GPU double, ale na
+  zgrubnej siatce 4 wartości N (GPU: 6). Do wyboru: gęstsza siatka N albo reguła kończenia oparta
+  na dokładności (losowanie partiami, aż 1,96·SE < ε).
+- [ ] **Wykres próbek/s dla CPU** (OpenMP, MPI). PDF wymaga próbek/s; `07_gpu_a_wielkosc_zadania_*`
+  pokazuje GPU, CPU 1 rdzeń i OpenMP (metoda klasyczna). Brakuje MPI; liczby są w CSV.
 - [ ] **Pokrycie przedziałów ufności z dużą liczbą ziaren.** Przy 20 ziarnach udział skacze co
-  5 %. Osobny, szybki eksperyment (np. 500 ziaren, 1 wątek, kilka N) i wykres.
+  5 %. Osobny, szybki eksperyment (np. 500 ziaren, 1 wątek, kilka N). Wykres
+  `02_przedzial_ufnosci_*` pokazuje na razie 20 przedziałów przy jednym N i pokrycie łączne.
 - [ ] *(opcjonalnie)* **Dobór liczby bloków GPU.** Przy metodzie warstwowej i bloku 1024 powstaje
   40 bloków na 48 multiprocesorów (RTX 5070), więc część karty stoi (ok. 20 % wolniej). Poprawić
   albo zostawić jako wniosek do raportu.
 
 ## 2. Pomiar końcowy
 
-- [ ] Jedno pełne uruchomienie na tym samym komputerze (Ryzen 9 9900X + RTX 5070, WSL):
-  `python3 scripts/run_experiments.py --omp-wait-policy passive` (ok. 30–45 min).
-- [ ] Zacommitować nowe `data/` i `plots/` (obecne pliki w repo są nieaktualne: z 8.11
-  z innego komputera, lokalnie z 15.11 z zapaścią OpenMP przy 24 wątkach).
+- [x] Jedno pełne uruchomienie na tym samym komputerze (Ryzen 9 9900X + RTX 5070, WSL), 12.12:
+  `NVCC_EXTRA="-ccbin g++-13" python3 scripts/run_experiments.py --omp-wait-policy passive`
+  (ok. 22 min, 300/300 testów poprawności). Wyniki: `data/`, `plots/`.
+- [x] Dane z laptopa (i7-11800H + RTX 3050, 6.12) zachowane do porównania: `data_laptop/`,
+  `plots_laptop/`.
+- [ ] Zacommitować nowe `data/` i `plots/` (`data_laptop/` i `plots_laptop/` są w .gitignore,
+  zostają tylko lokalnie).
+- [ ] Siatka wątków OpenMP nie zawiera liczby rdzeni fizycznych (12), w przeciwieństwie do MPI.
+  Dodać ją w `default_thread_counts()`, jeśli w sprawozdaniu ma być E(12) dla OpenMP.
 
 ## 3. Sprawozdanie
 

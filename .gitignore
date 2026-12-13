@@ -5,3 +5,5 @@ plots_test/
 __pycache__/
 src/mc_cuda
 build/
+data_laptop/
+plots_laptop/

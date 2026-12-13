@@ -1,4 +1,6 @@
-"""Uruchamia eksperymenty z mc_app, sprawdza poprawność, zapisuje dane, statystyki i wykresy.
+"""Uruchamia eksperymenty z mc_app, sprawdza poprawność, zapisuje dane i statystyki.
+
+Wykresy rysuje scripts/make_plots.py (wywoływany na końcu, można też osobno).
 
 Uruchamiać z katalogu projektu w WSL:  python3 scripts/run_experiments.py
 """
@@ -14,8 +16,8 @@ import time
 from itertools import product
 
 import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+
+import make_plots
 
 
 EXECUTABLE_PATH = "./src/mc_app"
@@ -85,7 +87,6 @@ def default_mpi_procs():
 # Wartości poniżej ustawia configure() na podstawie opcji wiersza poleceń (patrz --help).
 SAMPLE_COUNTS = DEFAULT_SAMPLE_COUNTS
 LARGEST_N = max(SAMPLE_COUNTS)
-LARGEST_N_LABEL = "10⁷"
 SEEDS = list(range(1, DEFAULT_SEED_COUNT + 1))
 THREAD_COUNTS = default_thread_counts()
 SPEEDUP_THREADS = []
@@ -97,7 +98,6 @@ MPI_PROCS = []
 CUDA_ENABLED = True
 CUDA_SAMPLE_COUNTS = []
 CUDA_LARGEST_N = 0
-CUDA_LARGEST_N_LABEL = ""
 CUDA_BLOCK_SIZES = []
 
 DATA_DIR = "data"
@@ -126,20 +126,12 @@ def parse_int_list(text, name):
     return values
 
 
-def power_label(n):
-    # 10000000 -> "10⁷", inne wartości -> "12 345"
-    exponent = len(str(n)) - 1
-    if n == 10 ** exponent and exponent > 1:
-        return "10" + "".join("⁰¹²³⁴⁵⁶⁷⁸⁹"[int(digit)] for digit in str(exponent))
-    return format(n, ",").replace(",", " ")
-
-
 def configure(args):
-    global SAMPLE_COUNTS, LARGEST_N, LARGEST_N_LABEL, SEEDS, THREAD_COUNTS, SPEEDUP_THREADS
+    global SAMPLE_COUNTS, LARGEST_N, SEEDS, THREAD_COUNTS, SPEEDUP_THREADS
     global COST_THREADS, DATA_DIR, PLOTS_DIR, RAW_RESULTS_CSV, SUMMARY_CSV, COST_CSV
     global TIME_TO_EPS_CSV, REFERENCE_CSV, SYSTEM_INFO_TXT, RUN_ENV, OMP_WAIT_POLICY
     global MPI_ENABLED, MPI_PROCS, MPI_RAW_CSV, MPI_SUMMARY_CSV
-    global CUDA_ENABLED, CUDA_SAMPLE_COUNTS, CUDA_LARGEST_N, CUDA_LARGEST_N_LABEL
+    global CUDA_ENABLED, CUDA_SAMPLE_COUNTS, CUDA_LARGEST_N
     global CUDA_BLOCK_SIZES, CUDA_RAW_CSV, CUDA_SUMMARY_CSV, CUDA_COST_CSV
 
     if args.threads:
@@ -157,7 +149,6 @@ def configure(args):
         raise SystemExit(f"Błąd: N musi być podzielne przez {LAYER_COUNT} (liczba warstw) i "
                          f">= {2 * LAYER_COUNT}; zły N: {bad}")
     LARGEST_N = max(SAMPLE_COUNTS)
-    LARGEST_N_LABEL = power_label(LARGEST_N)
 
     if args.seeds < 2:
         raise SystemExit("Błąd: --seeds musi być >= 2 (odchylenie standardowe)")
@@ -195,7 +186,6 @@ def configure(args):
     if bad:
         raise SystemExit(f"Błąd: N dla GPU musi być podzielne przez {LAYER_COUNT}; zły N: {bad}")
     CUDA_LARGEST_N = max(CUDA_SAMPLE_COUNTS)
-    CUDA_LARGEST_N_LABEL = power_label(CUDA_LARGEST_N)
     CUDA_BLOCK_SIZES = parse_int_list(args.cuda_blocks, "cuda-blocks") if args.cuda_blocks \
         else DEFAULT_CUDA_BLOCKS
     bad = [b for b in CUDA_BLOCK_SIZES if b < 32 or b > 1024 or b & (b - 1)]
@@ -787,416 +777,6 @@ def write_system_info():
         info_file.write("\n".join(lines) + "\n")
 
 
-def remove_old_plots():
-    for name in os.listdir(PLOTS_DIR):
-        if name.endswith(".png"):
-            os.remove(os.path.join(PLOTS_DIR, name))
-
-
-def save_figure(figure, name):
-    figure.tight_layout()
-    figure.savefig(os.path.join(PLOTS_DIR, name), dpi=120)
-    plt.close(figure)
-
-
-def scaling_series(index, func, method, workers, divide_by_p):
-    # Mediana S(p) (albo E(p) = S(p)/p) i słupki Q1-Q3 względem T(1) tej samej metody
-    # i tej samej implementacji, dla największego N z siatki
-    base = index[(func, method, LARGEST_N, 1)]["median_time_core_sec"]
-    medians, lows, highs = [], [], []
-    for p in workers:
-        row = index[(func, method, LARGEST_N, p)]
-        scale = p if divide_by_p else 1
-        value = base / row["median_time_core_sec"] / scale
-        medians.append(value)
-        lows.append(value - base / row["q75_time_core_sec"] / scale)
-        highs.append(base / row["q25_time_core_sec"] / scale - value)
-    return medians, lows, highs
-
-
-def scaling_lines(index, mpi_index):
-    # (nazwa implementacji, indeks statystyk, siatka p, styl linii)
-    lines = [("OpenMP", index, SPEEDUP_THREADS, "o-")]
-    if mpi_index is not None:
-        lines.append(("MPI lokalne", mpi_index, MPI_PROCS, "s--"))
-    return lines
-
-
-def plot_scaling(index, mpi_index, func, efficiency):
-    figure, axis = plt.subplots(figsize=(7.5, 5.5))
-    all_workers = set()
-    for implementation, stats, workers, style in scaling_lines(index, mpi_index):
-        all_workers.update(workers)
-        for color, method in enumerate(METHOD_NAMES):
-            medians, lows, highs = scaling_series(stats, func, method, workers, efficiency)
-            axis.errorbar(workers, medians, yerr=[lows, highs], fmt=style, color=f"C{color}",
-                          capsize=3, label=f"{implementation}, {METHOD_LABELS[method]}")
-    ticks = sorted(all_workers)
-    if efficiency:
-        axis.axhline(1.0, color="gray", linestyle=":", label="idealnie: E(p) = 1")
-        axis.set_ylim(0, 1.1)
-        axis.set_ylabel("efektywność E(p) = S(p) / p")
-        title = "Efektywność"
-    else:
-        axis.plot(ticks, ticks, ":", color="gray", label="idealnie: S(p) = p")
-        axis.set_ylabel("przyspieszenie S(p) = T(1) / T(p)")
-        title = "Przyspieszenie"
-    axis.set_xticks(ticks)
-    if mpi_index is not None:
-        axis.set_xlabel("liczba wątków OpenMP / procesów MPI (p)")
-        subtitle = "\nMPI na jednym komputerze (lokalne), nie pomiar klastra"
-    else:
-        axis.set_xlabel("liczba wątków p")
-        subtitle = ""
-    axis.set_title(f"{title}: {FUNCTION_LABELS[func]}, N = {LARGEST_N_LABEL}{subtitle}")
-    axis.grid(True, alpha=0.3)
-    axis.legend(loc="lower right" if efficiency else "upper left", fontsize=9)
-    save_figure(figure, f"{'efficiency' if efficiency else 'speedup'}_{func}.png")
-
-
-def plot_time_to_eps(eps_rows, func):
-    figure, axis = plt.subplots(figsize=(7, 5))
-    for method in METHOD_NAMES:
-        points = sorted([row for row in eps_rows if row["func"] == func
-                         and row["method"] == method and row["reached"]],
-                        key=lambda row: row["eps"])
-        axis.plot([row["eps"] for row in points],
-                  [row["median_time_core_sec"] for row in points], "o-",
-                  label=f"{METHOD_LABELS[method]}: czas do osiągnięcia ε (p = 1)")
-    axis.set_xscale("log")
-    axis.set_yscale("log")
-    axis.set_xlabel("docelowy błąd ε (błąd bezwzględny), skala logarytmiczna")
-    axis.set_ylabel("czas rdzenia [s], skala logarytmiczna")
-    axis.set_title(f"Czas do zadanej dokładności: {FUNCTION_LABELS[func]}")
-    axis.grid(True, which="both", alpha=0.3)
-    axis.legend(loc="best")
-    save_figure(figure, f"time_to_eps_{func}.png")
-
-
-def plot_error_vs_n(index, func):
-    figure, axis = plt.subplots(figsize=(7, 5))
-    for method in METHOD_NAMES:
-        rows = [index[(func, method, samples, 1)] for samples in SAMPLE_COUNTS]
-        medians = [row["median_error"] for row in rows]
-        lows = [row["median_error"] - row["q25_error"] for row in rows]
-        highs = [row["q75_error"] - row["median_error"] for row in rows]
-        axis.errorbar(SAMPLE_COUNTS, medians, yerr=[lows, highs], fmt="o-", capsize=3,
-                      label=f"{METHOD_LABELS[method]}: mediana |estymata − dokładna|")
-    axis.set_xscale("log")
-    axis.set_yscale("log")
-    axis.set_xlabel("liczba próbek N, skala logarytmiczna")
-    axis.set_ylabel("błąd bezwzględny, skala logarytmiczna")
-    axis.set_title(f"Błąd estymacji vs N: {FUNCTION_LABELS[func]}")
-    axis.grid(True, which="both", alpha=0.3)
-    axis.legend(loc="best")
-    save_figure(figure, f"error_vs_n_{func}.png")
-
-
-def plot_ci_coverage(index, func):
-    figure, axis = plt.subplots(figsize=(7, 5))
-    for method in METHOD_NAMES:
-        coverage = [index[(func, method, samples, 1)]["ci_coverage"] for samples in SAMPLE_COUNTS]
-        axis.plot(SAMPLE_COUNTS, coverage, "o-",
-                  label=f"{METHOD_LABELS[method]}: udział przedziałów 95% z wynikiem dokładnym")
-    axis.axhline(0.95, color="gray", linestyle="--", label="oczekiwane pokrycie: 0,95")
-    axis.set_xscale("log")
-    axis.set_ylim(0, 1.05)
-    axis.set_xlabel("liczba próbek N, skala logarytmiczna")
-    axis.set_ylabel("pokrycie przedziałów ufności (0–1)")
-    axis.set_title(f"Pokrycie przedziałów ufności: {FUNCTION_LABELS[func]}")
-    axis.grid(True, which="both", alpha=0.3)
-    axis.legend(loc="lower right")
-    save_figure(figure, f"ci_coverage_{func}.png")
-
-
-def plot_cost_breakdown(cost_rows, func):
-    cases = [(method, threads) for method in METHOD_NAMES for threads in COST_THREADS]
-    selected = [next(row for row in cost_rows if row["func"] == func
-                     and row["method"] == method and row["threads"] == threads
-                     and row["samples"] == LARGEST_N) for method, threads in cases]
-    labels = [f"{METHOD_LABELS[row['method']]}\np = {row['threads']}\n"
-              f"T = {row['median_full_core_sec'] + row['median_agg_sec']:.3f} s"
-              for row in selected]
-    rng = [100 * row["share_rng"] for row in selected]
-    func_part = [100 * row["share_func"] for row in selected]
-    agg = [100 * row["share_agg"] for row in selected]
-    positions = range(len(selected))
-
-    figure, axis = plt.subplots(figsize=(8, 5.5))
-    axis.bar(positions, rng, label="generowanie liczb losowych (RNG)")
-    axis.bar(positions, func_part, bottom=rng, label="funkcja podcałkowa f(x)")
-    axis.bar(positions, agg, bottom=[a + b for a, b in zip(rng, func_part)],
-             label="agregacja partii")
-    axis.set_xticks(list(positions))
-    axis.set_xticklabels(labels)
-    axis.set_ylim(0, 100)
-    axis.set_ylabel("udział w całkowitym czasie [%]")
-    axis.set_title(f"Podział kosztu: {FUNCTION_LABELS[func]}, N = {LARGEST_N_LABEL}")
-    axis.grid(True, axis="y", alpha=0.3)
-    axis.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3)
-    save_figure(figure, f"cost_breakdown_{func}.png")
-
-
-def plot_cuda_throughput(cuda_index, index, func):
-    figure, axis = plt.subplots(figsize=(7.5, 5.5))
-    for color, method in enumerate(METHOD_NAMES):
-        for precision, style in zip(CUDA_PRECISIONS, ["o-", "s--"]):
-            values = [cuda_index[(func, method, precision, samples, CUDA_DEFAULT_BLOCK)]
-                      ["median_samples_per_sec"] for samples in CUDA_SAMPLE_COUNTS]
-            axis.plot(CUDA_SAMPLE_COUNTS, values, style, color=f"C{color}",
-                      label=f"GPU {precision}, {METHOD_LABELS[method]}")
-    best_threads = max(SPEEDUP_THREADS)
-    cpu_values = [index[(func, "classic", samples, best_threads)]["median_samples_per_sec"]
-                  for samples in SAMPLE_COUNTS]
-    axis.plot(SAMPLE_COUNTS, cpu_values, "^:", color="gray",
-              label=f"CPU OpenMP p = {best_threads}, klasyczne")
-    axis.set_xscale("log")
-    axis.set_yscale("log")
-    axis.set_xlabel("liczba próbek N, skala logarytmiczna")
-    axis.set_ylabel("próbki na sekundę (czas rdzenia), skala logarytmiczna")
-    axis.set_title(f"Przepustowość GPU: {FUNCTION_LABELS[func]}\n"
-                   f"blok {CUDA_DEFAULT_BLOCK} wątków, mediana z {len(SEEDS)} ziaren")
-    axis.grid(True, which="both", alpha=0.3)
-    axis.legend(loc="lower right", fontsize=9)
-    save_figure(figure, f"gpu_throughput_{func}.png")
-
-
-def plot_cuda_block_size(cuda_index, func):
-    figure, axis = plt.subplots(figsize=(7.5, 5.5))
-    for color, method in enumerate(METHOD_NAMES):
-        for precision, style in zip(CUDA_PRECISIONS, ["o-", "s--"]):
-            rows = [cuda_index[(func, method, precision, CUDA_LARGEST_N, block)]
-                    for block in CUDA_BLOCK_SIZES]
-            medians = [1e3 * row["median_time_core_sec"] for row in rows]
-            lows = [1e3 * (row["median_time_core_sec"] - row["q25_time_core_sec"]) for row in rows]
-            highs = [1e3 * (row["q75_time_core_sec"] - row["median_time_core_sec"]) for row in rows]
-            axis.errorbar(CUDA_BLOCK_SIZES, medians, yerr=[lows, highs], fmt=style,
-                          color=f"C{color}", capsize=3,
-                          label=f"GPU {precision}, {METHOD_LABELS[method]}")
-    axis.set_xscale("log", base=2)
-    axis.set_xticks(CUDA_BLOCK_SIZES)
-    axis.set_xticklabels([str(block) for block in CUDA_BLOCK_SIZES])
-    axis.set_yscale("log")
-    axis.set_xlabel("rozmiar bloku (wątków w bloku), skala logarytmiczna")
-    axis.set_ylabel("czas kernela [ms], skala logarytmiczna")
-    axis.set_title(f"Wpływ rozmiaru bloku: {FUNCTION_LABELS[func]}, N = {CUDA_LARGEST_N_LABEL}")
-    axis.grid(True, which="both", alpha=0.3)
-    axis.legend(loc="best", fontsize=9)
-    save_figure(figure, f"gpu_block_size_{func}.png")
-
-
-def plot_cuda_cost(cuda_cost_rows, func):
-    selected = [row for row in cuda_cost_rows if row["func"] == func]
-    labels = [f"{row['precision']}\n{METHOD_LABELS[row['method']]}\n"
-              f"T = {1e3 * (row['median_full_core_sec'] + row['median_agg_sec']):.2f} ms"
-              for row in selected]
-    rng = [100 * row["share_rng"] for row in selected]
-    func_part = [100 * row["share_func"] for row in selected]
-    agg = [100 * row["share_agg"] for row in selected]
-    positions = range(len(selected))
-    figure, axis = plt.subplots(figsize=(8, 5.5))
-    axis.bar(positions, rng, label="generowanie liczb losowych (RNG)")
-    axis.bar(positions, func_part, bottom=rng, label="funkcja podcałkowa f(x)")
-    axis.bar(positions, agg, bottom=[a + b for a, b in zip(rng, func_part)],
-             label="kopiowanie wyników i scalanie")
-    axis.set_xticks(list(positions))
-    axis.set_xticklabels(labels)
-    axis.set_ylim(0, 100)
-    axis.set_ylabel("udział w czasie [%]")
-    axis.set_title(f"Podział kosztu na GPU: {FUNCTION_LABELS[func]}, N = {CUDA_LARGEST_N_LABEL}, "
-                   f"blok {CUDA_DEFAULT_BLOCK}")
-    axis.grid(True, axis="y", alpha=0.3)
-    axis.legend(loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=3, fontsize=9)
-    save_figure(figure, f"gpu_cost_breakdown_{func}.png")
-
-
-def plot_gpu_vs_cpu(index, mpi_index, cuda_index, func):
-    # Porównanie przy największym N wspólnym dla CPU i GPU. Referencja: CPU, 1 wątek
-    # (OpenMP p = 1), ta sama metoda. Wszędzie czas rdzenia: losowanie, f(x), sumy.
-    if LARGEST_N not in CUDA_SAMPLE_COUNTS:
-        return
-    figure, axes = plt.subplots(1, 2, figsize=(11, 5.8), sharey=True)
-    for axis, method in zip(axes, METHOD_NAMES):
-        reference = index[(func, method, LARGEST_N, 1)]["median_time_core_sec"]
-        entries = [("CPU 1 wątek\n(referencja)", reference, "gray", "")]
-        best_threads = min(SPEEDUP_THREADS, key=lambda p: index[(func, method, LARGEST_N, p)]
-                           ["median_time_core_sec"])
-        entries.append((f"OpenMP\np = {best_threads}",
-                        index[(func, method, LARGEST_N, best_threads)]["median_time_core_sec"],
-                        "C2", ""))
-        if mpi_index is not None:
-            best_procs = min(MPI_PROCS, key=lambda p: mpi_index[(func, method, LARGEST_N, p)]
-                             ["median_time_core_sec"])
-            entries.append((f"MPI lokalne\nnp = {best_procs}",
-                            mpi_index[(func, method, LARGEST_N, best_procs)]
-                            ["median_time_core_sec"], "C3", ""))
-        for precision, hatch in zip(CUDA_PRECISIONS, ["", "//"]):
-            entries.append((f"GPU {precision}\nblok {CUDA_DEFAULT_BLOCK}",
-                            cuda_index[(func, method, precision, LARGEST_N, CUDA_DEFAULT_BLOCK)]
-                            ["median_time_core_sec"], "C4", hatch))
-        times_ms = [1e3 * entry[1] for entry in entries]
-        for position, (label, seconds, color, hatch) in enumerate(entries):
-            axis.bar(position, times_ms[position], color=color, hatch=hatch, edgecolor="black",
-                     linewidth=0.5)
-            axis.text(position, times_ms[position] * 1.12, f"S = {reference / seconds:.1f}",
-                      ha="center", fontsize=9)
-        axis.set_yscale("log")
-        axis.set_xticks(range(len(entries)))
-        axis.set_xticklabels([entry[0] for entry in entries], fontsize=8)
-        axis.set_title(METHOD_LABELS[method])
-        axis.grid(True, axis="y", which="both", alpha=0.3)
-    axes[0].set_ylabel("czas rdzenia [ms], skala logarytmiczna")
-    figure.suptitle(f"CPU vs GPU: {FUNCTION_LABELS[func]}, N = {LARGEST_N_LABEL}\n"
-                    "S = T(CPU 1 wątek, ta sama metoda) / T; GPU float (kreskowany) "
-                    "ma niższą precyzję niż pozostałe")
-    figure.tight_layout()
-    figure.subplots_adjust(top=0.84)
-    figure.savefig(os.path.join(PLOTS_DIR, f"gpu_vs_cpu_{func}.png"), dpi=120)
-    plt.close(figure)
-
-
-GPU_PLOTS_README = """
-### `gpu_throughput_<funkcja>.png`: przepustowość GPU
-
-- Pytanie: ile próbek na sekundę liczy GPU i jak to zależy od N.
-- Oś pozioma: N, skala logarytmiczna. Oś pionowa: próbki/s liczone z czasu kernela, skala logarytmiczna.
-- Linie: GPU double (ciągła, kółka) i float (przerywana, kwadraty), kolor oznacza metodę. Szara linia kropkowana: CPU OpenMP przy największym p, dla porównania.
-- Jak czytać: przy małym N GPU nie ma dość pracy i przepustowość rośnie z N; płaski przebieg oznacza, że karta jest w pełni wykorzystana.
-
-### `gpu_block_size_<funkcja>.png`: wpływ rozmiaru bloku
-
-- Pytanie: jak liczba wątków w bloku wpływa na czas kernela.
-- Oś pozioma: rozmiar bloku (32 do 1024), skala logarytmiczna. Oś pionowa: czas kernela w ms, skala logarytmiczna. Słupki: Q1-Q3.
-- Jak czytać: niżej oznacza szybciej. Zbyt małe bloki źle wykorzystują multiprocesory, zbyt duże wydłużają redukcję w bloku.
-
-### `gpu_cost_breakdown_<funkcja>.png`: podział kosztu na GPU
-
-- Pytanie: ile czasu GPU zajmuje generator liczb losowych, a ile funkcja podcałkowa.
-- RNG: czas kernela w trybie `--timing rng` (tylko losowanie). f(x): różnica czasu pełnego i RNG. Kopiowanie i scalanie: przeniesienie sum bloków na CPU i estymata.
-- Jak czytać: porównanie double i float pokazuje, ile kosztuje arytmetyka 64-bitowa na karcie do gier.
-
-### `gpu_vs_cpu_<funkcja>.png`: CPU vs GPU
-
-- Pytanie: jak najlepsze wersje wypadają względem jednego wątku CPU.
-- Słupki: czas rdzenia (skala logarytmiczna) dla CPU 1 wątek, najlepszego OpenMP, najlepszego MPI i GPU w obu precyzjach, przy tym samym N i tej samej metodzie.
-- Nad słupkiem: S = T(CPU 1 wątek) / T. Referencją jest zawsze CPU, 1 wątek, ta sama metoda.
-- Zakres mierzonych operacji jest ten sam (losowanie, f(x), sumy). GPU float ma niższą precyzję, więc nie jest porównaniem tej samej jakości; porównanie tej samej jakości to GPU double.
-- Czas pełny (z uruchomieniem programu i kontekstem CUDA) jest w `cuda_summary.csv` (`median_time_wall_sec`) i dla tak krótkich obliczeń jest wielokrotnie dłuższy niż czas rdzenia.
-"""
-
-
-def write_readme():
-    sample_list = ", ".join(format(n, ",").replace(",", " ") for n in SAMPLE_COUNTS)
-    thread_list = ", ".join(str(p) for p in THREAD_COUNTS)
-    batch_text = format(BATCH_SIZE, ",").replace(",", " ")
-    seed_count = len(SEEDS)
-    if MPI_ENABLED:
-        mpi_list = ", ".join(str(p) for p in MPI_PROCS)
-        mpi_data_text = ("Dane MPI: `data/mpi_raw_results.csv` i `data/mpi_summary.csv` "
-                         "(kolumna `processes` to liczba procesów MPI).\n")
-        mpi_param_text = (f"- Procesy MPI: {mpi_list}. Jeden wątek na proces, uruchomienie "
-                          f"`mpirun {' '.join(MPIRUN_FLAGS)} -np p`. Wszystkie procesy działają "
-                          "na jednym komputerze, więc jest to MPI lokalne, a nie pomiar "
-                          "skalowalności klastra.\n"
-                          "- W MPI czas rdzenia to najdłuższe obliczenia lokalne spośród "
-                          "procesów, a czas agregacji to `MPI_Reduce` i scalanie. Czas pełny MPI "
-                          "zawiera też start `mpirun`.\n")
-    else:
-        mpi_data_text = ""
-        mpi_param_text = ""
-    if CUDA_ENABLED:
-        cuda_sample_list = ", ".join(format(n, ",").replace(",", " ") for n in CUDA_SAMPLE_COUNTS)
-        cuda_block_list = ", ".join(str(block) for block in CUDA_BLOCK_SIZES)
-        mpi_data_text += ("Dane GPU: `data/cuda_raw_results.csv`, `data/cuda_summary.csv`, "
-                          "`data/cuda_cost_breakdown.csv`.\n")
-        mpi_param_text += (f"- GPU (CUDA): precyzje double i float (sumy zawsze w double), "
-                           f"N: {cuda_sample_list}, domyślny blok {CUDA_DEFAULT_BLOCK} wątków, "
-                           f"rozmiary bloku badane przy N = {CUDA_LARGEST_N_LABEL}: "
-                           f"{cuda_block_list}. Liczba bloków dobierana automatycznie (jedna "
-                           "pełna fala na karcie).\n"
-                           "- Na GPU czas rdzenia to czas kernela (zdarzenia CUDA, po "
-                           "synchronizacji), czas agregacji to kopiowanie sum bloków na CPU i "
-                           "scalanie, a `time_full_sec` obejmuje też przydział i zwolnienie "
-                           "pamięci. Przed pomiarem: utworzenie kontekstu CUDA i jedno "
-                           "uruchomienie rozgrzewkowe kernela.\n")
-    gpu_plots_text = GPU_PLOTS_README if CUDA_ENABLED else ""
-    text = f"""# Wykresy: jak je czytać
-
-Wszystkie wykresy i tabele generuje `scripts/run_experiments.py` z plików w `data/`.
-Konfiguracja sprzętu: `data/system_info.txt`.
-{mpi_data_text}
-## Parametry eksperymentu
-
-- Funkcje: sin(x) na [0, π] (wynik dokładny 2), 3(x-1)²+4 na [0, 2] (wynik dokładny 10).
-- Metody: klasyczna (jedna warstwa) i warstwowa (K = {LAYER_COUNT} warstw).
-- Liczba próbek N: {sample_list}. Te same N dla obu metod.
-- Liczba wątków p: {thread_list}. Wątków logicznych jest {CPU_COUNT}; wartości powyżej są oversubscription i nie są na wykresach przyspieszenia.
-- Rozmiar partii: {batch_text} próbek. Partie są rozdzielane między wątki, więc przy N mniejszym niż p × rozmiar partii nie wszystkie wątki mają pracę. Dane dla małych N i dużych p nie pokazują wtedy prawdziwego skalowania; wykresy przyspieszenia używają największego N z siatki (N = {LARGEST_N_LABEL}).
-- Ziarna: {seed_count} na konfigurację. Przed każdą konfiguracją jedno uruchomienie rozgrzewkowe, którego wynik nie trafia do danych.
-- Czas rdzenia: pętla próbkowania w C (losowanie, f(x), sumy partii). Pula wątków OpenMP jest tworzona przed startem pomiaru (pusta sekcja równoległa), więc czas rdzenia nie zawiera tworzenia wątków. Czas pełny: całe uruchomienie programu mierzone w Pythonie.
-{mpi_param_text}- Punkt na wykresie to mediana z {seed_count} ziaren. Słupki błędów to rozstęp międzykwartylowy: od kwartyla 1 (Q1) do kwartyla 3 (Q3).
-
-## Wykresy
-
-### `speedup_<funkcja>.png`: przyspieszenie
-
-- Pytanie: ile razy szybciej działa program przy p wątkach (OpenMP) albo p procesach (MPI) niż przy jednym.
-- Oś pozioma: liczba wątków albo procesów p (skala liniowa).
-- Oś pionowa: przyspieszenie S(p) = T(1) / T(p), skala liniowa. T to mediana czasu rdzenia dla N = {LARGEST_N_LABEL}.
-- Linie: OpenMP (linia ciągła, kółka) i MPI (linia przerywana, kwadraty), osobno dla każdej metody; kolor oznacza metodę. Każda linia liczona względem własnego T(1), czyli czasu tej samej metody i tej samej implementacji przy p = 1.
-- Linia kropkowana: wynik idealny S(p) = p.
-- Słupki: zakres Q1-Q3 czasu przeliczony na S.
-- Jak czytać: im bliżej linii przerywanej, tym lepsze skalowanie. Płaski przebieg oznacza, że kolejne wątki nie dają zysku.
-
-### `efficiency_<funkcja>.png`: efektywność
-
-- Pytanie: jaka część idealnego przyspieszenia jest wykorzystywana.
-- Oś pozioma: liczba wątków p. Oś pionowa: efektywność E(p) = S(p) / p, od 0 do 1.
-- Linie jak na wykresie przyspieszenia. Linia kropkowana: E(p) = 1, czyli wykorzystanie idealne.
-- Uwaga: powyżej liczby rdzeni fizycznych wątki/procesy dzielą rdzenie (SMT), więc spadek E(p) jest tam oczekiwany.
-- Jak czytać: spadek krzywej oznacza narzut, np. synchronizację, dzielenie rdzeni fizycznych przez wątki logiczne albo koszt przydziału pracy.
-
-### `time_to_eps_<funkcja>.png`: czas do zadanej dokładności
-
-- Pytanie: ile czasu potrzeba, żeby osiągnąć zadany błąd ε.
-- Oś pozioma: docelowy błąd ε, skala logarytmiczna. W prawo rośnie dopuszczalny błąd, w lewo rośnie wymagana dokładność.
-- Oś pionowa: czas rdzenia w sekundach, skala logarytmiczna.
-- Każdy punkt: najmniejsze N z siatki, dla którego mediana błędu jest nie większa niż ε. Czas to mediana czasu dla tego N.
-- Brak punktu oznacza, że na siatce N nie osiągnięto ε.
-- Wykres dla p = 1, żeby porównywać metody bez wpływu równoległości.
-- Jak czytać: niżej oznacza szybciej przy tej samej dokładności.
-
-### `error_vs_n_<funkcja>.png`: błąd vs liczba próbek
-
-- Pytanie: jak błąd maleje wraz z liczbą próbek.
-- Oś pozioma: N, skala logarytmiczna. Oś pionowa: mediana błędu bezwzględnego |estymata - dokładna|, skala logarytmiczna.
-- Słupki: Q1-Q3 błędu z ziaren.
-- Jak czytać: dla metody klasycznej błąd maleje około √10 ≈ 3,2 razy na każdą dekadę N. Niższa linia oznacza dokładniejszą metodę przy tym samym N.
-
-### `ci_coverage_<funkcja>.png`: pokrycie przedziałów ufności
-
-- Pytanie: czy przedziały ufności 95% rzeczywiście zawierają wynik dokładny.
-- Oś pozioma: N, skala logarytmiczna. Oś pionowa: udział przedziałów zawierających wynik dokładny, od 0 do 1.
-- Linia przerywana: oczekiwane pokrycie 0,95.
-- Przy {len(SEEDS)} ziarnach udział zmienia się skokowo co 1/{len(SEEDS)} ≈ 0,05.
-- Jak czytać: wartości blisko 0,95 oznaczają, że przedziały zachowują się zgodnie z teorią.
-
-### `cost_breakdown_<funkcja>.png`: podział kosztu
-
-- Pytanie: z czego składa się czas działania.
-- Słupki: cztery konfiguracje (metoda i p) dla N = {LARGEST_N_LABEL}. Pod etykietą podano całkowity czas T.
-- Części słupka:
-  - RNG: czas samego losowania (tryb `--timing rng`).
-  - f(x): różnica czasu pełnego i czasu RNG.
-  - agregacja: czas scalania partii, estymaty i wariancji.
-- Jak czytać: duży udział RNG oznacza, że generator jest wąskim gardłem. Duży udział f(x) oznacza, że koszt leży w funkcji podcałkowej.
-- Uwaga: część „RNG” zawiera też narzut pętli i partii, bo tryb RNG przechodzi tę samą strukturę.
-- Agregacja trwa rzędu mikrosekund, czyli poniżej 0,01 % całego czasu. Na wykresie jest więc niewidoczna; jest w legendzie dla kompletności.
-{gpu_plots_text}"""
-    with open(os.path.join(PLOTS_DIR, "README.md"), "w", encoding="utf-8") as readme:
-        readme.write(text)
-
-
 def main():
     if os.name == "nt":
         raise SystemExit("Ten skrypt trzeba uruchomić w Ubuntu (WSL), nie w PowerShellu/Windows: "
@@ -1236,14 +816,12 @@ def main():
     index = {(row["func"], row["method"], row["samples"], row["threads"]): row
              for row in summary}
 
-    mpi_rows, mpi_index = [], None
+    mpi_rows = []
     if MPI_ENABLED:
         mpi_rows = collect_mpi_runs()
         write_csv(MPI_RAW_CSV, MPI_RAW_FIELDS, mpi_rows)
         mpi_summary = summarize(mpi_rows, worker_field="processes")
         write_csv(MPI_SUMMARY_CSV, MPI_SUMMARY_FIELDS, mpi_summary)
-        mpi_index = {(row["func"], row["method"], row["samples"], row["processes"]): row
-                     for row in mpi_summary}
 
     cuda_rows, cuda_index, cuda_cost_rows = [], None, []
     if CUDA_ENABLED:
@@ -1261,20 +839,8 @@ def main():
     eps_rows = build_time_to_eps(index)
     write_csv(TIME_TO_EPS_CSV, TIME_TO_EPS_FIELDS, eps_rows)
 
-    remove_old_plots()
-    for func in FUNCTION_NAMES:
-        plot_scaling(index, mpi_index, func, efficiency=False)
-        plot_scaling(index, mpi_index, func, efficiency=True)
-        plot_time_to_eps(eps_rows, func)
-        plot_error_vs_n(index, func)
-        plot_ci_coverage(index, func)
-        plot_cost_breakdown(cost_rows, func)
-        if cuda_index is not None:
-            plot_cuda_throughput(cuda_index, index, func)
-            plot_cuda_block_size(cuda_index, func)
-            plot_cuda_cost(cuda_cost_rows, func)
-            plot_gpu_vs_cpu(index, mpi_index, cuda_index, func)
-    write_readme()
+    # Wykresy i ich opis (plots/README.md, plots/wykresy.html) rysuje osobny skrypt z CSV
+    make_plots.draw_all(DATA_DIR, PLOTS_DIR)
 
     print(f"Zapisano {len(main_rows)} przebiegów głównych i {len(rng_rows)} przebiegów RNG "
           f"do {RAW_RESULTS_CSV}, statystyki do {SUMMARY_CSV}, wykresy do {PLOTS_DIR}/.")
